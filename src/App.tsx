@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   AlertTriangle,
   BarChart3,
@@ -118,6 +125,16 @@ function StockProApp() {
       setFirebaseUser(user);
       setAuthReady(true);
     });
+    void getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        setSyncError(
+          `Domaine non autorisé dans Firebase (${window.location.hostname}). Ajoutez-le dans Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (err instanceof Error) {
+        setSyncError(err.message);
+      }
+    });
     return unsub;
   }, []);
 
@@ -195,7 +212,31 @@ function StockProApp() {
   }, [workspace?.workspaceId, movements]);
 
   async function handleGoogleConnect() {
-    await signInWithPopup(auth, googleProvider);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const isTopLevelWindow = (() => {
+        try {
+          return window.self === window.top;
+        } catch {
+          return false;
+        }
+      })();
+      if (
+        isTopLevelWindow &&
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        throw new Error(
+          `Domaine non autorisé dans Firebase (${window.location.hostname}). Ajoutez-le dans Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      }
+      throw err;
+    }
   }
 
   async function handleLogout(reason: 'manual' | 'inactivity' = 'manual') {
