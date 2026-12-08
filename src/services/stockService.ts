@@ -1,19 +1,4 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  type Unsubscribe,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import type { Timestamp } from 'firebase/firestore';
 import {
   FIELD_LIMITS,
   type CurrencyCode,
@@ -32,8 +17,31 @@ import {
   type Workspace,
 } from '../types';
 
+type Unsubscribe = () => void;
+
+interface StoredTimestamp {
+  _ms: number;
+}
+
+interface WorkspaceStoreData {
+  workspace: Workspace;
+  products: Product[];
+  movements: StockMovement[];
+  supplierInvoices: SupplierInvoice[];
+  technicianInvoices: TechnicianInvoice[];
+  technicians: Technician[];
+  suppliers: Supplier[];
+  equipments: Equipment[];
+  equipmentLoans: EquipmentLoan[];
+}
+
+const STORAGE_PREFIX = 'stockpro_workspace_v1_';
+const memoryCache = new Map<string, WorkspaceStoreData>();
+const listenersByWorkspace = new Map<string, Set<WorkspaceListeners>>();
+let storageEventBound = false;
+
 function cleanStr(value: string, maxLen: number): string {
-  return value.trim().slice(0, maxLen);
+  return String(value ?? '').trim().slice(0, maxLen);
 }
 
 function cleanNum(value: number, min = 0): number {
@@ -44,6 +52,211 @@ function cleanNum(value: number, min = 0): number {
 function makeDocId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+function makeTimestamp(ms = Date.now()): Timestamp {
+  const safeMs = Number.isFinite(ms) ? ms : Date.now();
+  return {
+    seconds: Math.floor(safeMs / 1000),
+    nanoseconds: (safeMs % 1000) * 1_000_000,
+    toMillis: () => safeMs,
+    toDate: () => new Date(safeMs),
+    toJSON: () => ({ _ms: safeMs }),
+  } as unknown as Timestamp;
+}
+
+function reviveTimestamp(val: unknown): Timestamp | null {
+  if (!val) return null;
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return makeTimestamp(val);
+  }
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? makeTimestamp(parsed) : null;
+  }
+  if (typeof val === 'object') {
+    const obj = val as Partial<StoredTimestamp> & { seconds?: number; toMillis?: () => number };
+    if (typeof obj.toMillis === 'function') {
+      return makeTimestamp(obj.toMillis());
+    }
+    if (typeof obj._ms === 'number' && Number.isFinite(obj._ms)) {
+      return makeTimestamp(obj._ms);
+    }
+    if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+      return makeTimestamp(obj.seconds * 1000);
+    }
+  }
+  return null;
+}
+
+function reviveRecordTimestamps<T extends Record<string, unknown>>(item: T): T {
+  const copy: Record<string, unknown> = { ...item };
+  if ('createdAt' in copy) copy.createdAt = reviveTimestamp(copy.createdAt);
+  if ('updatedAt' in copy) copy.updatedAt = reviveTimestamp(copy.updatedAt);
+  return copy as T;
+}
+
+function reviveStore(raw: WorkspaceStoreData): WorkspaceStoreData {
+  return {
+    workspace: reviveRecordTimestamps(raw.workspace as unknown as Record<string, unknown>) as unknown as Workspace,
+    products: (Array.isArray(raw.products) ? raw.products : []).map(
+      (p) => reviveRecordTimestamps(p as unknown as Record<string, unknown>) as unknown as Product
+    ),
+    movements: (Array.isArray(raw.movements) ? raw.movements : []).map(
+      (m) => reviveRecordTimestamps(m as unknown as Record<string, unknown>) as unknown as StockMovement
+    ),
+    supplierInvoices: (Array.isArray(raw.supplierInvoices) ? raw.supplierInvoices : []).map(
+      (i) => reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as SupplierInvoice
+    ),
+    technicianInvoices: (Array.isArray(raw.technicianInvoices) ? raw.technicianInvoices : []).map(
+      (i) => reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as TechnicianInvoice
+    ),
+    technicians: (Array.isArray(raw.technicians) ? raw.technicians : []).map(
+      (t) => reviveRecordTimestamps(t as unknown as Record<string, unknown>) as unknown as Technician
+    ),
+    suppliers: (Array.isArray(raw.suppliers) ? raw.suppliers : []).map(
+      (s) => reviveRecordTimestamps(s as unknown as Record<string, unknown>) as unknown as Supplier
+    ),
+    equipments: (Array.isArray(raw.equipments) ? raw.equipments : []).map(
+      (e) => reviveRecordTimestamps(e as unknown as Record<string, unknown>) as unknown as Equipment
+    ),
+    equipmentLoans: (Array.isArray(raw.equipmentLoans) ? raw.equipmentLoans : []).map(
+      (l) => reviveRecordTimestamps(l as unknown as Record<string, unknown>) as unknown as EquipmentLoan
+    ),
+  };
+}
+
+function storageKey(workspaceId: string): string {
+  return `${STORAGE_PREFIX}${workspaceId}`;
+}
+
+function createDefaultStore(
+  workspaceId: string,
+  accountLabel: string,
+  vaultProof: string,
+  uid: string
+): WorkspaceStoreData {
+  const nowTs = makeTimestamp();
+  const label = cleanStr(accountLabel, 80) || 'RAJA';
+  return {
+    workspace: {
+      id: workspaceId,
+      workspaceId,
+      accountLabel: label,
+      ownerUid: uid,
+      vaultProofHash: vaultProof,
+      currency: 'MAD',
+      companyName: 'TOYOTA DU MAROC AGADIR',
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    products: [],
+    movements: [],
+    supplierInvoices: [],
+    technicianInvoices: [],
+    technicians: [],
+    suppliers: [],
+    equipments: [],
+    equipmentLoans: [],
+  };
+}
+
+function readStore(workspaceId: string): WorkspaceStoreData | null {
+  const cached = memoryCache.get(workspaceId);
+  if (cached) return cached;
+  try {
+    const raw = window.localStorage.getItem(storageKey(workspaceId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspaceStoreData;
+    if (!parsed || typeof parsed !== 'object' || !parsed.workspace) return null;
+    const revived = reviveStore(parsed);
+    memoryCache.set(workspaceId, revived);
+    return revived;
+  } catch {
+    return null;
+  }
+}
+
+function getOrCreateStore(workspaceId: string): WorkspaceStoreData {
+  const existing = readStore(workspaceId);
+  if (existing) return existing;
+  const fresh = createDefaultStore(workspaceId, 'RAJA', '', 'local_user');
+  writeStore(workspaceId, fresh);
+  return fresh;
+}
+
+function emitWorkspace(workspaceId: string, data: WorkspaceStoreData): void {
+  const subs = listenersByWorkspace.get(workspaceId);
+  if (!subs || subs.size === 0) return;
+
+  const sortedProducts = [...data.products].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const sortedMovements = [...data.movements].sort((a, b) => {
+    const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    if (tb !== ta) return tb - ta;
+    return b.movementDate.localeCompare(a.movementDate);
+  });
+  const sortedSupInv = [...data.supplierInvoices].sort((a, b) => {
+    const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    if (tb !== ta) return tb - ta;
+    return b.invoiceDate.localeCompare(a.invoiceDate);
+  });
+  const sortedTechInv = [...data.technicianInvoices].sort((a, b) => {
+    const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    if (tb !== ta) return tb - ta;
+    return b.invoiceDate.localeCompare(a.invoiceDate);
+  });
+  const sortedTechs = [...data.technicians].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const sortedSups = [...data.suppliers].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const sortedEq = [...data.equipments].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const sortedLoans = [...data.equipmentLoans].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'OUT' ? -1 : 1;
+    const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    if (tb !== ta) return tb - ta;
+    return b.checkoutDate.localeCompare(a.checkoutDate);
+  });
+
+  for (const cb of subs) {
+    cb.onWorkspace({ ...data.workspace });
+    cb.onProducts(sortedProducts);
+    cb.onMovements(sortedMovements);
+    cb.onSupplierInvoices(sortedSupInv);
+    cb.onTechnicianInvoices(sortedTechInv);
+    cb.onTechnicians(sortedTechs);
+    cb.onSuppliers(sortedSups);
+    cb.onEquipments(sortedEq);
+    cb.onEquipmentLoans(sortedLoans);
+  }
+}
+
+function writeStore(workspaceId: string, next: WorkspaceStoreData): void {
+  try {
+    window.localStorage.setItem(storageKey(workspaceId), JSON.stringify(next));
+  } catch {
+    throw new Error(
+      'Espace de stockage du navigateur plein. Exportez une sauvegarde JSON puis supprimez d’anciens mouvements.'
+    );
+  }
+  memoryCache.set(workspaceId, next);
+  emitWorkspace(workspaceId, next);
+}
+
+function ensureStorageSyncListener(): void {
+  if (storageEventBound || typeof window === 'undefined') return;
+  storageEventBound = true;
+  window.addEventListener('storage', (ev) => {
+    if (!ev.key || !ev.key.startsWith(STORAGE_PREFIX)) return;
+    const workspaceId = ev.key.slice(STORAGE_PREFIX.length);
+    if (!listenersByWorkspace.has(workspaceId)) return;
+    memoryCache.delete(workspaceId);
+    const reloaded = readStore(workspaceId);
+    if (reloaded) {
+      emitWorkspace(workspaceId, reloaded);
+    }
+  });
 }
 
 export function getTodayIso(): string {
@@ -58,92 +271,114 @@ export function getMonthKey(dateStr: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr.slice(0, 7) : getTodayIso().slice(0, 7);
 }
 
-/**
- * Ensures the authenticated Firebase user is registered as a verified member of the workspace.
- * Works identically on Device 1 (first-time creation) and Device N (cross-device join via vaultProof).
- */
 export async function ensureWorkspaceAccess(
   workspaceId: string,
   accountLabel: string,
   vaultProof: string,
   uid: string
 ): Promise<Workspace> {
-  const memberPath = `workspaces/${workspaceId}/members/${uid}`;
-  const workspacePath = `workspaces/${workspaceId}`;
-  const memberRef = doc(db, 'workspaces', workspaceId, 'members', uid);
-  const workspaceRef = doc(db, 'workspaces', workspaceId);
-
-  let isAlreadyMember = false;
-  try {
-    const memberSnap = await getDoc(memberRef);
-    isAlreadyMember = memberSnap.exists();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, memberPath);
+  const existing = readStore(workspaceId);
+  if (existing) {
+    return { ...existing.workspace };
   }
-
-  if (!isAlreadyMember) {
-    // First try joining an existing workspace (cross-device scenario)
-    try {
-      await setDoc(memberRef, {
-        workspaceId,
-        uid,
-        role: 'member',
-        vaultProof,
-        joinedAt: serverTimestamp(),
-      });
-    } catch {
-      // Workspace does not exist yet -> create workspace + owner membership atomically
-      try {
-        const batch = writeBatch(db);
-        batch.set(workspaceRef, {
-          workspaceId,
-          accountLabel: cleanStr(accountLabel, 80),
-          ownerUid: uid,
-          vaultProofHash: vaultProof,
-          currency: 'MAD',
-          companyName: `Espace ${cleanStr(accountLabel, 60)} — Consommables`,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        batch.set(memberRef, {
-          workspaceId,
-          uid,
-          role: 'owner',
-          vaultProof,
-          joinedAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } catch (batchErr) {
-        handleFirestoreError(batchErr, OperationType.CREATE, workspacePath);
-      }
-    }
-  }
-
-  try {
-    const wsSnap = await getDoc(workspaceRef);
-    if (!wsSnap.exists()) {
-      throw new Error('Espace de travail introuvable après synchronisation.');
-    }
-    return { id: wsSnap.id, ...(wsSnap.data() as Omit<Workspace, 'id'>) };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, workspacePath);
-  }
+  const created = createDefaultStore(workspaceId, accountLabel, vaultProof, uid);
+  writeStore(workspaceId, created);
+  return { ...created.workspace };
 }
 
 export async function updateWorkspaceSettings(
   workspaceId: string,
   updates: { companyName: string; currency: CurrencyCode }
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}`;
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId), {
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    workspace: {
+      ...store.workspace,
       companyName: cleanStr(updates.companyName, FIELD_LIMITS.companyName) || 'StockPro',
       currency: updates.currency,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+      updatedAt: makeTimestamp(),
+    },
+  });
+}
+
+export function exportWorkspaceBackup(workspaceId: string): string {
+  const store = getOrCreateStore(workspaceId);
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      workspaceId,
+      data: store,
+    },
+    null,
+    2
+  );
+}
+
+export async function importWorkspaceBackup(
+  workspaceId: string,
+  rawJson: string
+): Promise<{ productsCount: number; invoicesCount: number }> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('Fichier de sauvegarde JSON invalide.');
   }
+  const container = parsed as { data?: Partial<WorkspaceStoreData> } & Partial<WorkspaceStoreData>;
+  const candidate = (container.data && typeof container.data === 'object' ? container.data : container) as Partial<WorkspaceStoreData>;
+
+  if (!candidate || typeof candidate !== 'object' || !candidate.workspace) {
+    throw new Error('Format de sauvegarde non reconnu.');
+  }
+
+  const current = getOrCreateStore(workspaceId);
+  const mergedRaw: WorkspaceStoreData = {
+    workspace: {
+      ...current.workspace,
+      companyName:
+        cleanStr(candidate.workspace.companyName || current.workspace.companyName, FIELD_LIMITS.companyName) ||
+        current.workspace.companyName,
+      currency:
+        candidate.workspace.currency === 'EUR' || candidate.workspace.currency === 'USD'
+          ? candidate.workspace.currency
+          : 'MAD',
+      updatedAt: makeTimestamp(),
+    },
+    products: Array.isArray(candidate.products)
+      ? candidate.products.map((p) => ({ ...p, workspaceId }))
+      : [],
+    movements: Array.isArray(candidate.movements)
+      ? candidate.movements.map((m) => ({ ...m, workspaceId }))
+      : [],
+    supplierInvoices: Array.isArray(candidate.supplierInvoices)
+      ? candidate.supplierInvoices.map((i) => ({ ...i, workspaceId }))
+      : [],
+    technicianInvoices: Array.isArray(candidate.technicianInvoices)
+      ? candidate.technicianInvoices.map((i) => ({ ...i, workspaceId }))
+      : [],
+    technicians: Array.isArray(candidate.technicians)
+      ? candidate.technicians.map((t) => ({ ...t, workspaceId }))
+      : [],
+    suppliers: Array.isArray(candidate.suppliers)
+      ? candidate.suppliers.map((s) => ({ ...s, workspaceId }))
+      : [],
+    equipments: Array.isArray(candidate.equipments)
+      ? candidate.equipments.map((e) => ({ ...e, workspaceId }))
+      : [],
+    equipmentLoans: Array.isArray(candidate.equipmentLoans)
+      ? candidate.equipmentLoans.map((l) => ({ ...l, workspaceId }))
+      : [],
+  };
+
+  const revived = reviveStore(mergedRaw);
+  writeStore(workspaceId, revived);
+
+  return {
+    productsCount: revived.products.length,
+    invoicesCount: revived.supplierInvoices.length + revived.technicianInvoices.length,
+  };
 }
 
 export interface WorkspaceListeners {
@@ -163,195 +398,25 @@ export function subscribeWorkspaceData(
   workspaceId: string,
   callbacks: WorkspaceListeners
 ): Unsubscribe {
-  const unsubs: Unsubscribe[] = [];
+  ensureStorageSyncListener();
+  let set = listenersByWorkspace.get(workspaceId);
+  if (!set) {
+    set = new Set();
+    listenersByWorkspace.set(workspaceId, set);
+  }
+  set.add(callbacks);
 
-  const safeError = (op: OperationType, path: string) => (err: unknown) => {
-    try {
-      handleFirestoreError(err, op, path);
-    } catch (wrapped) {
-      callbacks.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-    }
-  };
-
-  unsubs.push(
-    onSnapshot(
-      doc(db, 'workspaces', workspaceId),
-      (snap) => {
-        if (snap.exists()) {
-          callbacks.onWorkspace({ id: snap.id, ...(snap.data() as Omit<Workspace, 'id'>) });
-        }
-      },
-      safeError(OperationType.GET, `workspaces/${workspaceId}`)
-    )
-  );
-
-  const productsPath = `workspaces/${workspaceId}/products`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, productsPath),
-        where('workspaceId', '==', workspaceId),
-        limit(300)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-        callbacks.onProducts(rows);
-      },
-      safeError(OperationType.LIST, productsPath)
-    )
-  );
-
-  const movementsPath = `workspaces/${workspaceId}/movements`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, movementsPath),
-        where('workspaceId', '==', workspaceId),
-        limit(400)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<StockMovement, 'id'>) }))
-          .sort((a, b) => {
-            const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            if (tb !== ta) return tb - ta;
-            return b.movementDate.localeCompare(a.movementDate);
-          });
-        callbacks.onMovements(rows);
-      },
-      safeError(OperationType.LIST, movementsPath)
-    )
-  );
-
-  const supplierInvPath = `workspaces/${workspaceId}/supplierInvoices`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, supplierInvPath),
-        where('workspaceId', '==', workspaceId),
-        limit(200)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<SupplierInvoice, 'id'>) }))
-          .sort((a, b) => {
-            const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            if (tb !== ta) return tb - ta;
-            return b.invoiceDate.localeCompare(a.invoiceDate);
-          });
-        callbacks.onSupplierInvoices(rows);
-      },
-      safeError(OperationType.LIST, supplierInvPath)
-    )
-  );
-
-  const techInvPath = `workspaces/${workspaceId}/technicianInvoices`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, techInvPath),
-        where('workspaceId', '==', workspaceId),
-        limit(200)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<TechnicianInvoice, 'id'>) }))
-          .sort((a, b) => {
-            const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            if (tb !== ta) return tb - ta;
-            return b.invoiceDate.localeCompare(a.invoiceDate);
-          });
-        callbacks.onTechnicianInvoices(rows);
-      },
-      safeError(OperationType.LIST, techInvPath)
-    )
-  );
-
-  const techPath = `workspaces/${workspaceId}/technicians`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, techPath),
-        where('workspaceId', '==', workspaceId),
-        limit(150)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Technician, 'id'>) }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-        callbacks.onTechnicians(rows);
-      },
-      safeError(OperationType.LIST, techPath)
-    )
-  );
-
-  const supPath = `workspaces/${workspaceId}/suppliers`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, supPath),
-        where('workspaceId', '==', workspaceId),
-        limit(150)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Supplier, 'id'>) }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-        callbacks.onSuppliers(rows);
-      },
-      safeError(OperationType.LIST, supPath)
-    )
-  );
-
-  const equipmentsPath = `workspaces/${workspaceId}/equipments`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, equipmentsPath),
-        where('workspaceId', '==', workspaceId),
-        limit(300)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Equipment, 'id'>) }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-        callbacks.onEquipments(rows);
-      },
-      safeError(OperationType.LIST, equipmentsPath)
-    )
-  );
-
-  const loansPath = `workspaces/${workspaceId}/equipmentLoans`;
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, loansPath),
-        where('workspaceId', '==', workspaceId),
-        limit(400)
-      ),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<EquipmentLoan, 'id'>) }))
-          .sort((a, b) => {
-            if (a.status !== b.status) return a.status === 'OUT' ? -1 : 1;
-            const ta = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            const tb = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-            if (tb !== ta) return tb - ta;
-            return b.checkoutDate.localeCompare(a.checkoutDate);
-          });
-        callbacks.onEquipmentLoans(rows);
-      },
-      safeError(OperationType.LIST, loansPath)
-    )
-  );
+  const data = getOrCreateStore(workspaceId);
+  emitWorkspace(workspaceId, data);
 
   return () => {
-    unsubs.forEach((u) => u());
+    const currentSet = listenersByWorkspace.get(workspaceId);
+    if (currentSet) {
+      currentSet.delete(callbacks);
+      if (currentSet.size === 0) {
+        listenersByWorkspace.delete(workspaceId);
+      }
+    }
   };
 }
 
@@ -375,8 +440,9 @@ export async function createProduct(
   uid: string,
   input: ProductInput
 ): Promise<string> {
+  const store = getOrCreateStore(workspaceId);
   const productId = makeDocId('prod');
-  const productPath = `workspaces/${workspaceId}/products/${productId}`;
+  const nowTs = makeTimestamp();
   const sku = cleanStr(input.sku, FIELD_LIMITS.sku) || `REF-${Date.now().toString().slice(-5)}`;
   const name = cleanStr(input.name, FIELD_LIMITS.productName) || 'Article';
   const category = cleanStr(input.category, FIELD_LIMITS.category) || 'Autre';
@@ -390,59 +456,61 @@ export async function createProduct(
   const supplierName = cleanStr(input.supplierName, FIELD_LIMITS.supplierName);
   const location = cleanStr(input.location, FIELD_LIMITS.location);
 
-  try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'workspaces', workspaceId, 'products', productId), {
+  const newProduct: Product = {
+    id: productId,
+    workspaceId,
+    sku,
+    name,
+    category,
+    unit,
+    unitsPerPack,
+    packUnit,
+    currentStock,
+    minThreshold,
+    purchasePrice,
+    sellingPrice,
+    supplierName,
+    location,
+    createdBy: uid,
+    createdAt: nowTs,
+    updatedAt: nowTs,
+  };
+
+  const nextMovements = [...store.movements];
+  if (currentStock > 0) {
+    const today = getTodayIso();
+    nextMovements.push({
+      id: makeDocId('mov'),
       workspaceId,
-      sku,
-      name,
-      category,
-      unit,
-      unitsPerPack,
-      packUnit,
-      currentStock,
-      minThreshold,
-      purchasePrice,
-      sellingPrice,
-      supplierName,
-      location,
+      productId,
+      productName: name,
+      productSku: sku,
+      productUnit: unit,
+      type: 'IN',
+      source: 'QUICK_ENTRY',
+      quantity: currentStock,
+      stockBefore: 0,
+      stockAfter: currentStock,
+      unitPrice: purchasePrice,
+      totalAmount: cleanNum(currentStock * purchasePrice, 0),
+      referenceId: '',
+      referenceLabel: 'Stock initial',
+      actorName: supplierName || 'Inventaire initial',
+      notes: 'Création fiche article avec stock de départ',
+      movementDate: today,
+      monthKey: getMonthKey(today),
       createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: nowTs,
     });
-
-    if (currentStock > 0) {
-      const movId = makeDocId('mov');
-      const today = getTodayIso();
-      batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-        workspaceId,
-        productId,
-        productName: name,
-        productSku: sku,
-        productUnit: unit,
-        type: 'IN' as MovementType,
-        source: 'QUICK_ENTRY' as MovementSource,
-        quantity: currentStock,
-        stockBefore: 0,
-        stockAfter: currentStock,
-        unitPrice: purchasePrice,
-        totalAmount: cleanNum(currentStock * purchasePrice, 0),
-        referenceId: '',
-        referenceLabel: 'Stock initial',
-        actorName: supplierName || 'Inventaire initial',
-        notes: 'Création fiche article avec stock de départ',
-        movementDate: today,
-        monthKey: getMonthKey(today),
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return productId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, productPath);
   }
+
+  writeStore(workspaceId, {
+    ...store,
+    products: [...store.products, newProduct],
+    movements: nextMovements,
+  });
+
+  return productId;
 }
 
 export async function updateProduct(
@@ -450,37 +518,42 @@ export async function updateProduct(
   productId: string,
   input: ProductInput
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/products/${productId}`;
+  const store = getOrCreateStore(workspaceId);
   const unitsPerPack = Math.min(100000, Math.max(1, Math.round(cleanNum(input.unitsPerPack ?? 1, 1))));
   const packUnit = unitsPerPack > 1 ? cleanStr(input.packUnit || 'Boîte', FIELD_LIMITS.unit) : '';
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'products', productId), {
-      sku: cleanStr(input.sku, FIELD_LIMITS.sku) || `REF-${Date.now().toString().slice(-5)}`,
-      name: cleanStr(input.name, FIELD_LIMITS.productName) || 'Article',
-      category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
-      unit: cleanStr(input.unit, FIELD_LIMITS.unit) || 'Pièce',
-      unitsPerPack,
-      packUnit,
-      currentStock: cleanNum(input.currentStock, 0),
-      minThreshold: cleanNum(input.minThreshold, 0),
-      purchasePrice: cleanNum(input.purchasePrice, 0),
-      sellingPrice: cleanNum(input.sellingPrice, 0),
-      supplierName: cleanStr(input.supplierName, FIELD_LIMITS.supplierName),
-      location: cleanStr(input.location, FIELD_LIMITS.location),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const nowTs = makeTimestamp();
+
+  writeStore(workspaceId, {
+    ...store,
+    products: store.products.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            sku: cleanStr(input.sku, FIELD_LIMITS.sku) || p.sku || `REF-${Date.now().toString().slice(-5)}`,
+            name: cleanStr(input.name, FIELD_LIMITS.productName) || p.name || 'Article',
+            category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
+            unit: cleanStr(input.unit, FIELD_LIMITS.unit) || 'Pièce',
+            unitsPerPack,
+            packUnit,
+            currentStock: cleanNum(input.currentStock, 0),
+            minThreshold: cleanNum(input.minThreshold, 0),
+            purchasePrice: cleanNum(input.purchasePrice, 0),
+            sellingPrice: cleanNum(input.sellingPrice, 0),
+            supplierName: cleanStr(input.supplierName, FIELD_LIMITS.supplierName),
+            location: cleanStr(input.location, FIELD_LIMITS.location),
+            updatedAt: nowTs,
+          }
+        : p
+    ),
+  });
 }
 
 export async function deleteProduct(workspaceId: string, productId: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/products/${productId}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'products', productId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    products: store.products.filter((p) => p.id !== productId),
+  });
 }
 
 export interface QuickMovementInput {
@@ -503,7 +576,9 @@ export async function recordQuickMovement(
     throw new Error('La quantité doit être strictement supérieure à 0.');
   }
 
-  const stockBefore = cleanNum(input.product.currentStock, 0);
+  const store = getOrCreateStore(workspaceId);
+  const liveProd = store.products.find((p) => p.id === input.product.id) ?? input.product;
+  const stockBefore = cleanNum(liveProd.currentStock, 0);
   const rawAfter =
     input.type === 'IN'
       ? Math.round((stockBefore + qty) * 100) / 100
@@ -511,57 +586,53 @@ export async function recordQuickMovement(
 
   if (rawAfter < 0) {
     throw new Error(
-      `Stock insuffisant pour ${input.product.name} (disponible : ${stockBefore} ${input.product.unit}).`
+      `Stock insuffisant pour ${liveProd.name} (disponible : ${stockBefore} ${liveProd.unit}).`
     );
   }
-  const stockAfter = cleanNum(rawAfter, 0);
 
+  const stockAfter = cleanNum(rawAfter, 0);
   const unitPrice = cleanNum(
-    input.type === 'IN' ? input.product.purchasePrice : input.product.sellingPrice,
+    input.type === 'IN' ? liveProd.purchasePrice : liveProd.sellingPrice,
     0
   );
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.movementDate)
     ? input.movementDate
     : getTodayIso();
-  const movId = makeDocId('mov');
-  const movPath = `workspaces/${workspaceId}/movements/${movId}`;
+  const nowTs = makeTimestamp();
 
-  try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'workspaces', workspaceId, 'products', input.product.id), {
-      currentStock: stockAfter,
-      updatedAt: serverTimestamp(),
-    });
+  const newMovement: StockMovement = {
+    id: makeDocId('mov'),
+    workspaceId,
+    productId: liveProd.id,
+    productName: cleanStr(liveProd.name, FIELD_LIMITS.productName) || 'Article',
+    productSku: cleanStr(liveProd.sku, FIELD_LIMITS.sku) || 'REF',
+    productUnit: cleanStr(liveProd.unit, FIELD_LIMITS.unit) || 'Pièce',
+    type: input.type,
+    source: input.type === 'IN' ? 'QUICK_ENTRY' : 'QUICK_EXIT',
+    quantity: qty,
+    stockBefore,
+    stockAfter,
+    unitPrice,
+    totalAmount: cleanNum(qty * unitPrice, 0),
+    referenceId: '',
+    referenceLabel:
+      cleanStr(input.referenceLabel, FIELD_LIMITS.referenceLabel) ||
+      (input.type === 'IN' ? 'Entrée rapide' : 'Sortie rapide'),
+    actorName: cleanStr(input.actorName, FIELD_LIMITS.actorName),
+    notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+    movementDate: dateStr,
+    monthKey: getMonthKey(dateStr),
+    createdBy: uid,
+    createdAt: nowTs,
+  };
 
-    batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-      workspaceId,
-      productId: input.product.id,
-      productName: cleanStr(input.product.name, FIELD_LIMITS.productName) || 'Article',
-      productSku: cleanStr(input.product.sku, FIELD_LIMITS.sku) || 'REF',
-      productUnit: cleanStr(input.product.unit, FIELD_LIMITS.unit) || 'Pièce',
-      type: input.type,
-      source: input.type === 'IN' ? 'QUICK_ENTRY' : 'QUICK_EXIT',
-      quantity: qty,
-      stockBefore,
-      stockAfter: cleanNum(stockAfter, 0),
-      unitPrice,
-      totalAmount: cleanNum(qty * unitPrice, 0),
-      referenceId: '',
-      referenceLabel:
-        cleanStr(input.referenceLabel, FIELD_LIMITS.referenceLabel) ||
-        (input.type === 'IN' ? 'Entrée rapide' : 'Sortie rapide'),
-      actorName: cleanStr(input.actorName, FIELD_LIMITS.actorName),
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      movementDate: dateStr,
-      monthKey: getMonthKey(dateStr),
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-    });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, movPath);
-  }
+  writeStore(workspaceId, {
+    ...store,
+    products: store.products.map((p) =>
+      p.id === liveProd.id ? { ...p, currentStock: stockAfter, updatedAt: nowTs } : p
+    ),
+    movements: [...store.movements, newMovement],
+  });
 }
 
 export interface SupplierInvoiceDraftLineInput {
@@ -596,8 +667,8 @@ export async function createSupplierInvoice(
     throw new Error('La facture doit contenir entre 1 et 50 lignes de produits.');
   }
 
+  const store = getOrCreateStore(workspaceId);
   const invoiceId = makeDocId('finv');
-  const invoicePath = `workspaces/${workspaceId}/supplierInvoices/${invoiceId}`;
   const invoiceNumber =
     cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) ||
     `FA-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
@@ -611,7 +682,6 @@ export async function createSupplierInvoice(
     : getTodayIso();
   const monthKey = getMonthKey(dateStr);
 
-  // Track existing product updates AND brand-new manually entered products
   const existingStockUpdates = new Map<
     string,
     { product: Product; addedQty: number; latestPrice: number }
@@ -654,7 +724,8 @@ export async function createSupplierInvoice(
     totalAmount = cleanNum(totalAmount + lineTotal, 0);
 
     if (line.existingProduct) {
-      const prod = line.existingProduct;
+      const prod =
+        store.products.find((p) => p.id === line.existingProduct?.id) ?? line.existingProduct;
       items.push({
         productId: prod.id,
         productName: cleanStr(prod.name, FIELD_LIMITS.productName) || 'Article',
@@ -677,7 +748,6 @@ export async function createSupplierInvoice(
         });
       }
     } else {
-      // Manual new article -> automatically added to catalog & selection list
       const nameKey = rawName.toLowerCase();
       let created = newProductsByNameKey.get(nameKey);
       if (created) {
@@ -716,128 +786,128 @@ export async function createSupplierInvoice(
     }
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const runningStock = new Map<string, number>();
 
-    batch.set(doc(db, 'workspaces', workspaceId, 'supplierInvoices', invoiceId), {
+  const nextProducts = store.products.map((p) => {
+    const agg = existingStockUpdates.get(p.id);
+    if (!agg) return p;
+    runningStock.set(p.id, p.currentStock);
+    return {
+      ...p,
+      currentStock: cleanNum(p.currentStock + agg.addedQty, 0),
+      purchasePrice: agg.latestPrice,
+      updatedAt: nowTs,
+    };
+  });
+
+  for (const created of newProductsByNameKey.values()) {
+    nextProducts.push({
+      id: created.productId,
       workspaceId,
-      invoiceNumber,
+      sku: created.sku,
+      name: created.name,
+      category: created.category,
+      unit: created.unit,
+      unitsPerPack: created.unitsPerPack,
+      packUnit: created.packUnit,
+      currentStock: created.addedQty,
+      minThreshold: created.minThreshold,
+      purchasePrice: created.latestPrice,
+      sellingPrice: created.latestPrice,
       supplierName,
-      ...(technicianName ? { technicianName } : {}),
-      invoiceDate: dateStr,
-      monthKey,
-      status: input.status,
-      itemsCount: items.length,
-      totalQuantity,
-      totalAmount,
-      items,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+      location: '',
       createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: nowTs,
+      updatedAt: nowTs,
     });
-
-    const runningStock = new Map<string, number>();
-
-    // Update existing products
-    for (const [productId, agg] of existingStockUpdates.entries()) {
-      const nextStock = cleanNum(agg.product.currentStock + agg.addedQty, 0);
-      batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
-        currentStock: nextStock,
-        purchasePrice: agg.latestPrice,
-        updatedAt: serverTimestamp(),
-      });
-      runningStock.set(productId, agg.product.currentStock);
-    }
-
-    // Create brand-new manually entered products automatically in catalog
-    for (const created of newProductsByNameKey.values()) {
-      batch.set(doc(db, 'workspaces', workspaceId, 'products', created.productId), {
-        workspaceId,
-        sku: created.sku,
-        name: created.name,
-        category: created.category,
-        unit: created.unit,
-        unitsPerPack: created.unitsPerPack,
-        packUnit: created.packUnit,
-        currentStock: created.addedQty,
-        minThreshold: created.minThreshold,
-        purchasePrice: created.latestPrice,
-        sellingPrice: created.latestPrice,
-        supplierName,
-        location: '',
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      runningStock.set(created.productId, 0);
-    }
-
-    // Log stock entry movement for every line item
-    for (const item of items) {
-      const before = runningStock.get(item.productId) ?? 0;
-      const after = cleanNum(before + item.quantity, 0);
-      runningStock.set(item.productId, after);
-
-      const movementNotes = cleanStr(
-        [technicianName ? `Technicien : ${technicianName}` : '', cleanStr(input.notes, FIELD_LIMITS.notes)]
-          .filter(Boolean)
-          .join(' · '),
-        FIELD_LIMITS.notes
-      );
-
-      const movId = makeDocId('mov');
-      batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-        workspaceId,
-        productId: item.productId,
-        productName: item.productName,
-        productSku: item.sku,
-        productUnit: item.unit,
-        type: 'IN' as MovementType,
-        source: 'SUPPLIER_INVOICE' as MovementSource,
-        quantity: item.quantity,
-        stockBefore: before,
-        stockAfter: after,
-        unitPrice: item.unitPrice,
-        totalAmount: item.lineTotal,
-        referenceId: invoiceId,
-        referenceLabel: cleanStr(`Facture achat ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
-        actorName: supplierName,
-        notes: movementNotes,
-        movementDate: dateStr,
-        monthKey,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return invoiceId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, invoicePath);
+    runningStock.set(created.productId, 0);
   }
+
+  const movementNotes = cleanStr(
+    [technicianName ? `Technicien : ${technicianName}` : '', cleanStr(input.notes, FIELD_LIMITS.notes)]
+      .filter(Boolean)
+      .join(' · '),
+    FIELD_LIMITS.notes
+  );
+
+  const addedMovements: StockMovement[] = items.map((item) => {
+    const before = runningStock.get(item.productId) ?? 0;
+    const after = cleanNum(before + item.quantity, 0);
+    runningStock.set(item.productId, after);
+    return {
+      id: makeDocId('mov'),
+      workspaceId,
+      productId: item.productId,
+      productName: item.productName,
+      productSku: item.sku,
+      productUnit: item.unit,
+      type: 'IN' as MovementType,
+      source: 'SUPPLIER_INVOICE' as MovementSource,
+      quantity: item.quantity,
+      stockBefore: before,
+      stockAfter: after,
+      unitPrice: item.unitPrice,
+      totalAmount: item.lineTotal,
+      referenceId: invoiceId,
+      referenceLabel: cleanStr(`Facture achat ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
+      actorName: supplierName,
+      notes: movementNotes,
+      movementDate: dateStr,
+      monthKey,
+      createdBy: uid,
+      createdAt: nowTs,
+    };
+  });
+
+  const newInvoice: SupplierInvoice = {
+    id: invoiceId,
+    workspaceId,
+    invoiceNumber,
+    supplierName,
+    ...(technicianName ? { technicianName } : {}),
+    invoiceDate: dateStr,
+    monthKey,
+    status: input.status,
+    itemsCount: items.length,
+    totalQuantity,
+    totalAmount,
+    items,
+    notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+    createdBy: uid,
+    createdAt: nowTs,
+    updatedAt: nowTs,
+  };
+
+  writeStore(workspaceId, {
+    ...store,
+    products: nextProducts,
+    movements: [...store.movements, ...addedMovements],
+    supplierInvoices: [...store.supplierInvoices, newInvoice],
+  });
+
+  return invoiceId;
 }
 
 export async function markSupplierInvoicePaid(
   workspaceId: string,
   invoiceId: string
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/supplierInvoices/${invoiceId}`;
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'supplierInvoices', invoiceId), {
-      status: 'PAID',
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  const nowTs = makeTimestamp();
+  writeStore(workspaceId, {
+    ...store,
+    supplierInvoices: store.supplierInvoices.map((inv) =>
+      inv.id === invoiceId ? { ...inv, status: 'PAID', updatedAt: nowTs } : inv
+    ),
+  });
 }
 
 export async function updateSupplierInvoice(
   workspaceId: string,
   uid: string,
   existingInvoice: SupplierInvoice,
-  products: Product[],
+  _products: Product[],
   linkedMovementIds: string[],
   input: CreateSupplierInvoiceInput
 ): Promise<void> {
@@ -845,7 +915,7 @@ export async function updateSupplierInvoice(
     throw new Error('La facture doit contenir entre 1 et 50 lignes de produits.');
   }
 
-  const invoicePath = `workspaces/${workspaceId}/supplierInvoices/${existingInvoice.id}`;
+  const store = getOrCreateStore(workspaceId);
   const invoiceNumber =
     cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || existingInvoice.invoiceNumber;
   const supplierName = cleanStr(input.supplierName, FIELD_LIMITS.supplierName);
@@ -858,7 +928,6 @@ export async function updateSupplierInvoice(
     : existingInvoice.invoiceDate;
   const monthKey = getMonthKey(dateStr);
 
-  // Sum old added quantities per productId so we can compute exact net stock deltas
   const oldQtyByProduct = new Map<string, number>();
   for (const oldItem of existingInvoice.items) {
     oldQtyByProduct.set(
@@ -909,7 +978,8 @@ export async function updateSupplierInvoice(
     totalAmount = cleanNum(totalAmount + lineTotal, 0);
 
     if (line.existingProduct) {
-      const prod = line.existingProduct;
+      const prod =
+        store.products.find((p) => p.id === line.existingProduct?.id) ?? line.existingProduct;
       items.push({
         productId: prod.id,
         productName: cleanStr(prod.name, FIELD_LIMITS.productName) || 'Article',
@@ -970,134 +1040,122 @@ export async function updateSupplierInvoice(
     }
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const runningStock = new Map<string, number>();
 
-    batch.update(doc(db, 'workspaces', workspaceId, 'supplierInvoices', existingInvoice.id), {
-      invoiceNumber,
+  const nextProducts = store.products.map((prod) => {
+    const agg = existingStockUpdates.get(prod.id);
+    const oldQty = oldQtyByProduct.get(prod.id) ?? 0;
+    if (!agg && oldQty === 0) return prod;
+    const newQty = agg?.addedQty ?? 0;
+    const baseBeforeInvoice = cleanNum(Math.max(0, prod.currentStock - oldQty), 0);
+    const reconciledStock = cleanNum(Math.max(0, prod.currentStock - oldQty + newQty), 0);
+    runningStock.set(prod.id, baseBeforeInvoice);
+    return {
+      ...prod,
+      currentStock: reconciledStock,
+      ...(agg ? { purchasePrice: agg.latestPrice } : {}),
+      updatedAt: nowTs,
+    };
+  });
+
+  for (const created of newProductsByNameKey.values()) {
+    nextProducts.push({
+      id: created.productId,
+      workspaceId,
+      sku: created.sku,
+      name: created.name,
+      category: created.category,
+      unit: created.unit,
+      unitsPerPack: created.unitsPerPack,
+      packUnit: created.packUnit,
+      currentStock: created.addedQty,
+      minThreshold: created.minThreshold,
+      purchasePrice: created.latestPrice,
+      sellingPrice: created.latestPrice,
       supplierName,
-      technicianName,
-      invoiceDate: dateStr,
-      monthKey,
-      status: input.status,
-      itemsCount: items.length,
-      totalQuantity,
-      totalAmount,
-      items,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      updatedAt: serverTimestamp(),
+      location: '',
+      createdBy: uid,
+      createdAt: nowTs,
+      updatedAt: nowTs,
     });
-
-    // Reconcile stock across all affected existing products (old and new)
-    const affectedProductIds = new Set<string>([
-      ...oldQtyByProduct.keys(),
-      ...existingStockUpdates.keys(),
-    ]);
-    const runningStock = new Map<string, number>();
-
-    for (const productId of affectedProductIds) {
-      const agg = existingStockUpdates.get(productId);
-      const prod = agg?.product ?? products.find((p) => p.id === productId);
-      if (!prod) continue;
-      const oldQty = oldQtyByProduct.get(productId) ?? 0;
-      const newQty = agg?.addedQty ?? 0;
-      const baseBeforeInvoice = cleanNum(Math.max(0, prod.currentStock - oldQty), 0);
-      const reconciledStock = cleanNum(Math.max(0, prod.currentStock - oldQty + newQty), 0);
-
-      if (agg) {
-        batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
-          currentStock: reconciledStock,
-          purchasePrice: agg.latestPrice,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
-          currentStock: reconciledStock,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      runningStock.set(productId, baseBeforeInvoice);
-    }
-
-    // Create any brand-new manually entered products added during edit
-    for (const created of newProductsByNameKey.values()) {
-      batch.set(doc(db, 'workspaces', workspaceId, 'products', created.productId), {
-        workspaceId,
-        sku: created.sku,
-        name: created.name,
-        category: created.category,
-        unit: created.unit,
-        unitsPerPack: created.unitsPerPack,
-        packUnit: created.packUnit,
-        currentStock: created.addedQty,
-        minThreshold: created.minThreshold,
-        purchasePrice: created.latestPrice,
-        sellingPrice: created.latestPrice,
-        supplierName,
-        location: '',
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      runningStock.set(created.productId, 0);
-    }
-
-    // Remove previous movements linked to this supplier invoice
-    for (const movId of linkedMovementIds) {
-      batch.delete(doc(db, 'workspaces', workspaceId, 'movements', movId));
-    }
-
-    const movementNotes = cleanStr(
-      [technicianName ? `Technicien : ${technicianName}` : '', cleanStr(input.notes, FIELD_LIMITS.notes)]
-        .filter(Boolean)
-        .join(' · '),
-      FIELD_LIMITS.notes
-    );
-
-    // Create fresh movements matching updated lines
-    for (const item of items) {
-      const before = runningStock.get(item.productId) ?? 0;
-      const after = cleanNum(before + item.quantity, 0);
-      runningStock.set(item.productId, after);
-
-      const movId = makeDocId('mov');
-      batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-        workspaceId,
-        productId: item.productId,
-        productName: item.productName,
-        productSku: item.sku,
-        productUnit: item.unit,
-        type: 'IN' as MovementType,
-        source: 'SUPPLIER_INVOICE' as MovementSource,
-        quantity: item.quantity,
-        stockBefore: before,
-        stockAfter: after,
-        unitPrice: item.unitPrice,
-        totalAmount: item.lineTotal,
-        referenceId: existingInvoice.id,
-        referenceLabel: cleanStr(`Facture achat ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
-        actorName: supplierName,
-        notes: movementNotes,
-        movementDate: dateStr,
-        monthKey,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, invoicePath);
+    runningStock.set(created.productId, 0);
   }
+
+  const removeSet = new Set(linkedMovementIds);
+  const keptMovements = store.movements.filter(
+    (m) => !removeSet.has(m.id) && m.referenceId !== existingInvoice.id
+  );
+
+  const movementNotes = cleanStr(
+    [technicianName ? `Technicien : ${technicianName}` : '', cleanStr(input.notes, FIELD_LIMITS.notes)]
+      .filter(Boolean)
+      .join(' · '),
+    FIELD_LIMITS.notes
+  );
+
+  const freshMovements: StockMovement[] = items.map((item) => {
+    const before = runningStock.get(item.productId) ?? 0;
+    const after = cleanNum(before + item.quantity, 0);
+    runningStock.set(item.productId, after);
+    return {
+      id: makeDocId('mov'),
+      workspaceId,
+      productId: item.productId,
+      productName: item.productName,
+      productSku: item.sku,
+      productUnit: item.unit,
+      type: 'IN' as MovementType,
+      source: 'SUPPLIER_INVOICE' as MovementSource,
+      quantity: item.quantity,
+      stockBefore: before,
+      stockAfter: after,
+      unitPrice: item.unitPrice,
+      totalAmount: item.lineTotal,
+      referenceId: existingInvoice.id,
+      referenceLabel: cleanStr(`Facture achat ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
+      actorName: supplierName,
+      notes: movementNotes,
+      movementDate: dateStr,
+      monthKey,
+      createdBy: uid,
+      createdAt: nowTs,
+    };
+  });
+
+  writeStore(workspaceId, {
+    ...store,
+    products: nextProducts,
+    movements: [...keptMovements, ...freshMovements],
+    supplierInvoices: store.supplierInvoices.map((inv) =>
+      inv.id === existingInvoice.id
+        ? {
+            ...inv,
+            invoiceNumber,
+            supplierName,
+            technicianName,
+            invoiceDate: dateStr,
+            monthKey,
+            status: input.status,
+            itemsCount: items.length,
+            totalQuantity,
+            totalAmount,
+            items,
+            notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+            updatedAt: nowTs,
+          }
+        : inv
+    ),
+  });
 }
 
 export async function deleteSupplierInvoice(
   workspaceId: string,
   invoice: SupplierInvoice,
-  products: Product[],
+  _products: Product[],
   linkedMovementIds: string[]
 ): Promise<void> {
-  const invoicePath = `workspaces/${workspaceId}/supplierInvoices/${invoice.id}`;
+  const store = getOrCreateStore(workspaceId);
   const qtyToDeduct = new Map<string, number>();
 
   for (const item of invoice.items) {
@@ -1107,31 +1165,25 @@ export async function deleteSupplierInvoice(
     );
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const removeSet = new Set(linkedMovementIds);
 
-    // Reverse added stock on each product still in catalog (clamped safely at >= 0)
-    for (const [productId, qty] of qtyToDeduct.entries()) {
-      const prod = products.find((p) => p.id === productId);
-      if (!prod) continue;
-      batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
+  writeStore(workspaceId, {
+    ...store,
+    products: store.products.map((prod) => {
+      const qty = qtyToDeduct.get(prod.id);
+      if (!qty) return prod;
+      return {
+        ...prod,
         currentStock: cleanNum(Math.max(0, prod.currentStock - qty), 0),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    // Delete linked stock entry movements
-    for (const movId of linkedMovementIds) {
-      batch.delete(doc(db, 'workspaces', workspaceId, 'movements', movId));
-    }
-
-    // Delete supplier invoice document
-    batch.delete(doc(db, 'workspaces', workspaceId, 'supplierInvoices', invoice.id));
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, invoicePath);
-  }
+        updatedAt: nowTs,
+      };
+    }),
+    movements: store.movements.filter(
+      (m) => !removeSet.has(m.id) && m.referenceId !== invoice.id
+    ),
+    supplierInvoices: store.supplierInvoices.filter((inv) => inv.id !== invoice.id),
+  });
 }
 
 export interface CreateTechnicianInvoiceInput {
@@ -1159,8 +1211,8 @@ export async function createTechnicianInvoice(
     throw new Error('La facture technicien doit contenir entre 1 et 50 lignes.');
   }
 
+  const store = getOrCreateStore(workspaceId);
   const invoiceId = makeDocId('tinv');
-  const invoicePath = `workspaces/${workspaceId}/technicianInvoices/${invoiceId}`;
   const invoiceNumber =
     cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) ||
     `FT-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
@@ -1176,142 +1228,147 @@ export async function createTechnicianInvoice(
     : getTodayIso();
   const monthKey = getMonthKey(dateStr);
 
-  // Aggregate & verify sufficient stock before writing anything
   const stockDeductions = new Map<string, { product: Product; deductQty: number }>();
   const items: InvoiceLineItem[] = [];
   let totalQuantity = 0;
   let totalAmount = 0;
 
   for (const line of input.lines) {
+    const prod = store.products.find((p) => p.id === line.product.id) ?? line.product;
     const qty = cleanNum(line.quantity, 0);
     const price = cleanNum(line.unitPrice, 0);
     if (qty <= 0) {
-      throw new Error(`Quantité invalide pour ${line.product.name}.`);
+      throw new Error(`Quantité invalide pour ${prod.name}.`);
     }
-    const prev = stockDeductions.get(line.product.id);
+    const prev = stockDeductions.get(prod.id);
     const nextDeduct = cleanNum((prev?.deductQty ?? 0) + qty, 0);
-    const availableStock = cleanNum(line.product.currentStock, 0);
+    const availableStock = cleanNum(prod.currentStock, 0);
     if (nextDeduct > availableStock) {
       throw new Error(
-        `Stock insuffisant pour "${line.product.name}" : demandé ${nextDeduct} ${line.product.unit}, disponible ${availableStock} ${line.product.unit}.`
+        `Stock insuffisant pour "${prod.name}" : demandé ${nextDeduct} ${prod.unit}, disponible ${availableStock} ${prod.unit}.`
       );
     }
-    stockDeductions.set(line.product.id, { product: line.product, deductQty: nextDeduct });
+    stockDeductions.set(prod.id, { product: prod, deductQty: nextDeduct });
 
     const lineTotal = cleanNum(qty * price, 0);
     totalQuantity = cleanNum(totalQuantity + qty, 0);
     totalAmount = cleanNum(totalAmount + lineTotal, 0);
 
     items.push({
-      productId: line.product.id,
-      productName: cleanStr(line.product.name, FIELD_LIMITS.productName) || 'Article',
-      sku: cleanStr(line.product.sku, FIELD_LIMITS.sku) || 'REF',
-      unit: cleanStr(line.product.unit, FIELD_LIMITS.unit) || 'Pièce',
+      productId: prod.id,
+      productName: cleanStr(prod.name, FIELD_LIMITS.productName) || 'Article',
+      sku: cleanStr(prod.sku, FIELD_LIMITS.sku) || 'REF',
+      unit: cleanStr(prod.unit, FIELD_LIMITS.unit) || 'Pièce',
       quantity: qty,
       unitPrice: price,
       lineTotal,
     });
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const runningStock = new Map<string, number>();
 
-    batch.set(doc(db, 'workspaces', workspaceId, 'technicianInvoices', invoiceId), {
+  const nextProducts = store.products.map((prod) => {
+    const agg = stockDeductions.get(prod.id);
+    if (!agg) return prod;
+    runningStock.set(prod.id, prod.currentStock);
+    return {
+      ...prod,
+      currentStock: cleanNum(Math.max(0, prod.currentStock - agg.deductQty), 0),
+      updatedAt: nowTs,
+    };
+  });
+
+  const movNotes = cleanStr(
+    [
+      srCode ? `SR : ${srCode}` : '',
+      siteOrProject ? `Chantier : ${siteOrProject}` : '',
+      input.notes,
+    ]
+      .filter(Boolean)
+      .join(' — '),
+    FIELD_LIMITS.notes
+  );
+
+  const addedMovements: StockMovement[] = items.map((item) => {
+    const before = runningStock.get(item.productId) ?? 0;
+    const after = cleanNum(Math.max(0, before - item.quantity), 0);
+    runningStock.set(item.productId, after);
+    return {
+      id: makeDocId('mov'),
       workspaceId,
-      invoiceNumber,
-      technicianName,
-      technicianCode,
-      srCode,
-      siteOrProject,
-      invoiceDate: dateStr,
+      productId: item.productId,
+      productName: item.productName,
+      productSku: item.sku,
+      productUnit: item.unit,
+      type: 'OUT' as MovementType,
+      source: 'TECHNICIAN_INVOICE' as MovementSource,
+      quantity: item.quantity,
+      stockBefore: before,
+      stockAfter: after,
+      unitPrice: item.unitPrice,
+      totalAmount: item.lineTotal,
+      referenceId: invoiceId,
+      referenceLabel: cleanStr(`Facture tech. ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
+      actorName: technicianName,
+      notes: movNotes,
+      movementDate: dateStr,
       monthKey,
-      status: input.status,
-      itemsCount: items.length,
-      totalQuantity,
-      totalAmount,
-      items,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
       createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+      createdAt: nowTs,
+    };
+  });
 
-    const runningStock = new Map<string, number>();
-    for (const [productId, agg] of stockDeductions.entries()) {
-      const nextStock = cleanNum(agg.product.currentStock - agg.deductQty, 0);
-      batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
-        currentStock: nextStock,
-        updatedAt: serverTimestamp(),
-      });
-      runningStock.set(productId, agg.product.currentStock);
-    }
+  const newInvoice: TechnicianInvoice = {
+    id: invoiceId,
+    workspaceId,
+    invoiceNumber,
+    technicianName,
+    technicianCode,
+    srCode,
+    siteOrProject,
+    invoiceDate: dateStr,
+    monthKey,
+    status: input.status,
+    itemsCount: items.length,
+    totalQuantity,
+    totalAmount,
+    items,
+    notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+    createdBy: uid,
+    createdAt: nowTs,
+    updatedAt: nowTs,
+  };
 
-    for (const item of items) {
-      const before = runningStock.get(item.productId) ?? 0;
-      const after = cleanNum(before - item.quantity, 0);
-      runningStock.set(item.productId, after);
+  writeStore(workspaceId, {
+    ...store,
+    products: nextProducts,
+    movements: [...store.movements, ...addedMovements],
+    technicianInvoices: [...store.technicianInvoices, newInvoice],
+  });
 
-      const movId = makeDocId('mov');
-      batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-        workspaceId,
-        productId: item.productId,
-        productName: item.productName,
-        productSku: item.sku,
-        productUnit: item.unit,
-        type: 'OUT' as MovementType,
-        source: 'TECHNICIAN_INVOICE' as MovementSource,
-        quantity: item.quantity,
-        stockBefore: before,
-        stockAfter: after,
-        unitPrice: item.unitPrice,
-        totalAmount: item.lineTotal,
-        referenceId: invoiceId,
-        referenceLabel: cleanStr(`Facture tech. ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
-        actorName: technicianName,
-        notes: cleanStr(
-          [
-            srCode ? `SR : ${srCode}` : '',
-            siteOrProject ? `Chantier : ${siteOrProject}` : '',
-            input.notes,
-          ]
-            .filter(Boolean)
-            .join(' — '),
-          FIELD_LIMITS.notes
-        ),
-        movementDate: dateStr,
-        monthKey,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    return invoiceId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, invoicePath);
-  }
+  return invoiceId;
 }
 
 export async function markTechnicianInvoicePaid(
   workspaceId: string,
   invoiceId: string
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/technicianInvoices/${invoiceId}`;
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'technicianInvoices', invoiceId), {
-      status: 'PAID',
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  const nowTs = makeTimestamp();
+  writeStore(workspaceId, {
+    ...store,
+    technicianInvoices: store.technicianInvoices.map((inv) =>
+      inv.id === invoiceId ? { ...inv, status: 'PAID', updatedAt: nowTs } : inv
+    ),
+  });
 }
 
 export async function updateTechnicianInvoice(
   workspaceId: string,
   uid: string,
   existingInvoice: TechnicianInvoice,
-  products: Product[],
+  _products: Product[],
   linkedMovementIds: string[],
   input: CreateTechnicianInvoiceInput
 ): Promise<void> {
@@ -1319,7 +1376,7 @@ export async function updateTechnicianInvoice(
     throw new Error('La facture technicien doit contenir entre 1 et 50 lignes.');
   }
 
-  const invoicePath = `workspaces/${workspaceId}/technicianInvoices/${existingInvoice.id}`;
+  const store = getOrCreateStore(workspaceId);
   const invoiceNumber =
     cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || existingInvoice.invoiceNumber;
   const technicianName = cleanStr(input.technicianName, FIELD_LIMITS.technicianName);
@@ -1334,7 +1391,6 @@ export async function updateTechnicianInvoice(
     : existingInvoice.invoiceDate;
   const monthKey = getMonthKey(dateStr);
 
-  // Sum old deducted quantities per productId so they can be restored before applying new quantities
   const oldQtyByProduct = new Map<string, number>();
   for (const oldItem of existingInvoice.items) {
     oldQtyByProduct.set(
@@ -1349,143 +1405,140 @@ export async function updateTechnicianInvoice(
   let totalAmount = 0;
 
   for (const line of input.lines) {
+    const prod = store.products.find((p) => p.id === line.product.id) ?? line.product;
     const qty = cleanNum(line.quantity, 0);
     const price = cleanNum(line.unitPrice, 0);
     if (qty <= 0) {
-      throw new Error(`Quantité invalide pour ${line.product.name}.`);
+      throw new Error(`Quantité invalide pour ${prod.name}.`);
     }
 
-    const prev = newQtyByProduct.get(line.product.id);
+    const prev = newQtyByProduct.get(prod.id);
     const nextQty = cleanNum((prev?.qty ?? 0) + qty, 0);
     const effectiveAvailable = cleanNum(
-      line.product.currentStock + (oldQtyByProduct.get(line.product.id) ?? 0),
+      prod.currentStock + (oldQtyByProduct.get(prod.id) ?? 0),
       0
     );
 
     if (nextQty > effectiveAvailable) {
       throw new Error(
-        `Stock insuffisant pour "${line.product.name}" : demandé ${nextQty} ${line.product.unit}, disponible ${effectiveAvailable} ${line.product.unit}.`
+        `Stock insuffisant pour "${prod.name}" : demandé ${nextQty} ${prod.unit}, disponible ${effectiveAvailable} ${prod.unit}.`
       );
     }
 
-    newQtyByProduct.set(line.product.id, { product: line.product, qty: nextQty });
+    newQtyByProduct.set(prod.id, { product: prod, qty: nextQty });
 
     const lineTotal = cleanNum(qty * price, 0);
     totalQuantity = cleanNum(totalQuantity + qty, 0);
     totalAmount = cleanNum(totalAmount + lineTotal, 0);
 
     items.push({
-      productId: line.product.id,
-      productName: cleanStr(line.product.name, FIELD_LIMITS.productName) || 'Article',
-      sku: cleanStr(line.product.sku, FIELD_LIMITS.sku) || 'REF',
-      unit: cleanStr(line.product.unit, FIELD_LIMITS.unit) || 'Pièce',
+      productId: prod.id,
+      productName: cleanStr(prod.name, FIELD_LIMITS.productName) || 'Article',
+      sku: cleanStr(prod.sku, FIELD_LIMITS.sku) || 'REF',
+      unit: cleanStr(prod.unit, FIELD_LIMITS.unit) || 'Pièce',
       quantity: qty,
       unitPrice: price,
       lineTotal,
     });
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const runningStock = new Map<string, number>();
 
-    batch.update(doc(db, 'workspaces', workspaceId, 'technicianInvoices', existingInvoice.id), {
-      invoiceNumber,
-      technicianName,
-      technicianCode,
-      srCode,
-      siteOrProject,
-      invoiceDate: dateStr,
+  const nextProducts = store.products.map((prod) => {
+    const oldQty = oldQtyByProduct.get(prod.id) ?? 0;
+    const newQty = newQtyByProduct.get(prod.id)?.qty ?? 0;
+    if (oldQty === 0 && newQty === 0) return prod;
+    const restoredBase = cleanNum(prod.currentStock + oldQty, 0);
+    const reconciledStock = cleanNum(Math.max(0, restoredBase - newQty), 0);
+    runningStock.set(prod.id, restoredBase);
+    return {
+      ...prod,
+      currentStock: reconciledStock,
+      updatedAt: nowTs,
+    };
+  });
+
+  const removeSet = new Set(linkedMovementIds);
+  const keptMovements = store.movements.filter(
+    (m) => !removeSet.has(m.id) && m.referenceId !== existingInvoice.id
+  );
+
+  const movNotes = cleanStr(
+    [
+      srCode ? `SR : ${srCode}` : '',
+      siteOrProject ? `Chantier : ${siteOrProject}` : '',
+      input.notes,
+    ]
+      .filter(Boolean)
+      .join(' — '),
+    FIELD_LIMITS.notes
+  );
+
+  const freshMovements: StockMovement[] = items.map((item) => {
+    const before = runningStock.get(item.productId) ?? 0;
+    const after = cleanNum(Math.max(0, before - item.quantity), 0);
+    runningStock.set(item.productId, after);
+    return {
+      id: makeDocId('mov'),
+      workspaceId,
+      productId: item.productId,
+      productName: item.productName,
+      productSku: item.sku,
+      productUnit: item.unit,
+      type: 'OUT' as MovementType,
+      source: 'TECHNICIAN_INVOICE' as MovementSource,
+      quantity: item.quantity,
+      stockBefore: before,
+      stockAfter: after,
+      unitPrice: item.unitPrice,
+      totalAmount: item.lineTotal,
+      referenceId: existingInvoice.id,
+      referenceLabel: cleanStr(`Facture tech. ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
+      actorName: technicianName,
+      notes: movNotes,
+      movementDate: dateStr,
       monthKey,
-      status: input.status,
-      itemsCount: items.length,
-      totalQuantity,
-      totalAmount,
-      items,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      updatedAt: serverTimestamp(),
-    });
+      createdBy: uid,
+      createdAt: nowTs,
+    };
+  });
 
-    // Reconcile stock across all affected products (old and new)
-    const affectedProductIds = new Set<string>([
-      ...oldQtyByProduct.keys(),
-      ...newQtyByProduct.keys(),
-    ]);
-    const runningStock = new Map<string, number>();
-
-    for (const productId of affectedProductIds) {
-      const prod =
-        newQtyByProduct.get(productId)?.product ?? products.find((p) => p.id === productId);
-      if (!prod) continue;
-      const oldQty = oldQtyByProduct.get(productId) ?? 0;
-      const newQty = newQtyByProduct.get(productId)?.qty ?? 0;
-      const restoredBase = cleanNum(prod.currentStock + oldQty, 0);
-      const reconciledStock = cleanNum(restoredBase - newQty, 0);
-
-      batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
-        currentStock: reconciledStock,
-        updatedAt: serverTimestamp(),
-      });
-      runningStock.set(productId, restoredBase);
-    }
-
-    // Remove previous movements linked to this invoice
-    for (const movId of linkedMovementIds) {
-      batch.delete(doc(db, 'workspaces', workspaceId, 'movements', movId));
-    }
-
-    // Create fresh movements matching the updated invoice lines
-    for (const item of items) {
-      const before = runningStock.get(item.productId) ?? 0;
-      const after = cleanNum(before - item.quantity, 0);
-      runningStock.set(item.productId, after);
-
-      const movId = makeDocId('mov');
-      batch.set(doc(db, 'workspaces', workspaceId, 'movements', movId), {
-        workspaceId,
-        productId: item.productId,
-        productName: item.productName,
-        productSku: item.sku,
-        productUnit: item.unit,
-        type: 'OUT' as MovementType,
-        source: 'TECHNICIAN_INVOICE' as MovementSource,
-        quantity: item.quantity,
-        stockBefore: before,
-        stockAfter: after,
-        unitPrice: item.unitPrice,
-        totalAmount: item.lineTotal,
-        referenceId: existingInvoice.id,
-        referenceLabel: cleanStr(`Facture tech. ${invoiceNumber}`, FIELD_LIMITS.referenceLabel),
-        actorName: technicianName,
-        notes: cleanStr(
-          [
-            srCode ? `SR : ${srCode}` : '',
-            siteOrProject ? `Chantier : ${siteOrProject}` : '',
-            input.notes,
-          ]
-            .filter(Boolean)
-            .join(' — '),
-          FIELD_LIMITS.notes
-        ),
-        movementDate: dateStr,
-        monthKey,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, invoicePath);
-  }
+  writeStore(workspaceId, {
+    ...store,
+    products: nextProducts,
+    movements: [...keptMovements, ...freshMovements],
+    technicianInvoices: store.technicianInvoices.map((inv) =>
+      inv.id === existingInvoice.id
+        ? {
+            ...inv,
+            invoiceNumber,
+            technicianName,
+            technicianCode,
+            srCode,
+            siteOrProject,
+            invoiceDate: dateStr,
+            monthKey,
+            status: input.status,
+            itemsCount: items.length,
+            totalQuantity,
+            totalAmount,
+            items,
+            notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+            updatedAt: nowTs,
+          }
+        : inv
+    ),
+  });
 }
 
 export async function deleteTechnicianInvoice(
   workspaceId: string,
   invoice: TechnicianInvoice,
-  products: Product[],
+  _products: Product[],
   linkedMovementIds: string[]
 ): Promise<void> {
-  const invoicePath = `workspaces/${workspaceId}/technicianInvoices/${invoice.id}`;
+  const store = getOrCreateStore(workspaceId);
   const qtyToRestore = new Map<string, number>();
 
   for (const item of invoice.items) {
@@ -1495,31 +1548,25 @@ export async function deleteTechnicianInvoice(
     );
   }
 
-  try {
-    const batch = writeBatch(db);
+  const nowTs = makeTimestamp();
+  const removeSet = new Set(linkedMovementIds);
 
-    // Restore stock for each product still in catalog
-    for (const [productId, qty] of qtyToRestore.entries()) {
-      const prod = products.find((p) => p.id === productId);
-      if (!prod) continue;
-      batch.update(doc(db, 'workspaces', workspaceId, 'products', productId), {
+  writeStore(workspaceId, {
+    ...store,
+    products: store.products.map((prod) => {
+      const qty = qtyToRestore.get(prod.id);
+      if (!qty) return prod;
+      return {
+        ...prod,
         currentStock: cleanNum(prod.currentStock + qty, 0),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    // Delete linked stock movements
-    for (const movId of linkedMovementIds) {
-      batch.delete(doc(db, 'workspaces', workspaceId, 'movements', movId));
-    }
-
-    // Delete invoice document
-    batch.delete(doc(db, 'workspaces', workspaceId, 'technicianInvoices', invoice.id));
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, invoicePath);
-  }
+        updatedAt: nowTs,
+      };
+    }),
+    movements: store.movements.filter(
+      (m) => !removeSet.has(m.id) && m.referenceId !== invoice.id
+    ),
+    technicianInvoices: store.technicianInvoices.filter((inv) => inv.id !== invoice.id),
+  });
 }
 
 export async function createTechnician(
@@ -1531,31 +1578,34 @@ export async function createTechnician(
   if (!cleanName) {
     throw new Error('Le nom du technicien est obligatoire.');
   }
-  const id = makeDocId('tech');
-  const path = `workspaces/${workspaceId}/technicians/${id}`;
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'technicians', id), {
-      workspaceId,
-      name: cleanName,
-      code: cleanStr(input.code, FIELD_LIMITS.technicianCode),
-      specialty: cleanStr(input.specialty, FIELD_LIMITS.specialty),
-      active: true,
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  const nowTs = makeTimestamp();
+
+  writeStore(workspaceId, {
+    ...store,
+    technicians: [
+      ...store.technicians,
+      {
+        id: makeDocId('tech'),
+        workspaceId,
+        name: cleanName,
+        code: cleanStr(input.code, FIELD_LIMITS.technicianCode),
+        specialty: cleanStr(input.specialty, FIELD_LIMITS.specialty),
+        active: true,
+        createdBy: uid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      },
+    ],
+  });
 }
 
 export async function deleteTechnician(workspaceId: string, id: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/technicians/${id}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'technicians', id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    technicians: store.technicians.filter((t) => t.id !== id),
+  });
 }
 
 export async function createSupplier(
@@ -1567,40 +1617,42 @@ export async function createSupplier(
   if (!cleanName) {
     throw new Error('Le nom du fournisseur est obligatoire.');
   }
-  const id = makeDocId('sup');
-  const path = `workspaces/${workspaceId}/suppliers/${id}`;
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'suppliers', id), {
-      workspaceId,
-      name: cleanName,
-      category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
-      city: cleanStr(input.city, FIELD_LIMITS.city),
-      active: true,
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  const nowTs = makeTimestamp();
+
+  writeStore(workspaceId, {
+    ...store,
+    suppliers: [
+      ...store.suppliers,
+      {
+        id: makeDocId('sup'),
+        workspaceId,
+        name: cleanName,
+        category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
+        city: cleanStr(input.city, FIELD_LIMITS.city),
+        active: true,
+        createdBy: uid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      },
+    ],
+  });
 }
 
 export async function deleteSupplier(workspaceId: string, id: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/suppliers/${id}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'suppliers', id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    suppliers: store.suppliers.filter((s) => s.id !== id),
+  });
 }
 
 export async function deleteMovement(workspaceId: string, movementId: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/movements/${movementId}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'movements', movementId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    movements: store.movements.filter((m) => m.id !== movementId),
+  });
 }
 
 export async function deleteMovementsBatch(
@@ -1608,20 +1660,12 @@ export async function deleteMovementsBatch(
   movementIds: string[]
 ): Promise<void> {
   if (movementIds.length === 0) return;
-  const path = `workspaces/${workspaceId}/movements`;
-  try {
-    const chunkSize = 400;
-    for (let i = 0; i < movementIds.length; i += chunkSize) {
-      const chunk = movementIds.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      for (const id of chunk) {
-        batch.delete(doc(db, 'workspaces', workspaceId, 'movements', id));
-      }
-      await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  const removeSet = new Set(movementIds);
+  writeStore(workspaceId, {
+    ...store,
+    movements: store.movements.filter((m) => !removeSet.has(m.id)),
+  });
 }
 
 export function isDemoMovement(m: StockMovement): boolean {
@@ -1642,33 +1686,38 @@ export async function createEquipment(
     notes: string;
   }
 ): Promise<string> {
+  const store = getOrCreateStore(workspaceId);
   const equipmentId = makeDocId('eq');
-  const path = `workspaces/${workspaceId}/equipments/${equipmentId}`;
+  const nowTs = makeTimestamp();
   const totalQty = Math.min(10000, Math.max(1, Math.round(cleanNum(input.totalQuantity, 1))));
   const cleanCode =
     cleanStr(input.code, FIELD_LIMITS.sku).toUpperCase() ||
     `EQ-${Date.now().toString(36).slice(-4).toUpperCase()}`;
 
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'equipments', equipmentId), {
-      workspaceId,
-      code: cleanCode,
-      name: cleanStr(input.name, FIELD_LIMITS.productName) || 'Équipement',
-      category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
-      serialNumber: cleanStr(input.serialNumber, FIELD_LIMITS.serialNumber),
-      location: cleanStr(input.location, FIELD_LIMITS.location),
-      condition: input.condition,
-      totalQuantity: totalQty,
-      availableQuantity: totalQty,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return equipmentId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  writeStore(workspaceId, {
+    ...store,
+    equipments: [
+      ...store.equipments,
+      {
+        id: equipmentId,
+        workspaceId,
+        code: cleanCode,
+        name: cleanStr(input.name, FIELD_LIMITS.productName) || 'Équipement',
+        category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
+        serialNumber: cleanStr(input.serialNumber, FIELD_LIMITS.serialNumber),
+        location: cleanStr(input.location, FIELD_LIMITS.location),
+        condition: input.condition,
+        totalQuantity: totalQty,
+        availableQuantity: totalQty,
+        notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+        createdBy: uid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      },
+    ],
+  });
+
+  return equipmentId;
 }
 
 export async function updateEquipment(
@@ -1685,42 +1734,47 @@ export async function updateEquipment(
     notes: string;
   }
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/equipments/${existingEq.id}`;
-  const checkedOutCount = Math.max(0, existingEq.totalQuantity - existingEq.availableQuantity);
+  const store = getOrCreateStore(workspaceId);
+  const liveEq = store.equipments.find((e) => e.id === existingEq.id) ?? existingEq;
+  const checkedOutCount = Math.max(0, liveEq.totalQuantity - liveEq.availableQuantity);
   const nextTotal = Math.min(
     10000,
     Math.max(Math.max(1, checkedOutCount), Math.round(cleanNum(input.totalQuantity, 1)))
   );
   const nextAvailable = Math.max(0, Math.min(nextTotal, nextTotal - checkedOutCount));
+  const nowTs = makeTimestamp();
 
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'equipments', existingEq.id), {
-      code: cleanStr(input.code, FIELD_LIMITS.sku).toUpperCase() || existingEq.code,
-      name: cleanStr(input.name, FIELD_LIMITS.productName) || existingEq.name,
-      category: cleanStr(input.category, FIELD_LIMITS.category) || existingEq.category,
-      serialNumber: cleanStr(input.serialNumber, FIELD_LIMITS.serialNumber),
-      location: cleanStr(input.location, FIELD_LIMITS.location),
-      condition: input.condition,
-      totalQuantity: nextTotal,
-      availableQuantity: nextAvailable,
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  writeStore(workspaceId, {
+    ...store,
+    equipments: store.equipments.map((e) =>
+      e.id === liveEq.id
+        ? {
+            ...e,
+            code: cleanStr(input.code, FIELD_LIMITS.sku).toUpperCase() || liveEq.code,
+            name: cleanStr(input.name, FIELD_LIMITS.productName) || liveEq.name,
+            category: cleanStr(input.category, FIELD_LIMITS.category) || liveEq.category,
+            serialNumber: cleanStr(input.serialNumber, FIELD_LIMITS.serialNumber),
+            location: cleanStr(input.location, FIELD_LIMITS.location),
+            condition: input.condition,
+            totalQuantity: nextTotal,
+            availableQuantity: nextAvailable,
+            notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+            updatedAt: nowTs,
+          }
+        : e
+    ),
+  });
 }
 
 export async function deleteEquipment(
   workspaceId: string,
   equipmentId: string
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/equipments/${equipmentId}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'equipments', equipmentId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    equipments: store.equipments.filter((e) => e.id !== equipmentId),
+  });
 }
 
 export async function checkoutEquipment(
@@ -1736,50 +1790,51 @@ export async function checkoutEquipment(
     notes: string;
   }
 ): Promise<string> {
+  const store = getOrCreateStore(workspaceId);
+  const liveEq = store.equipments.find((e) => e.id === equipment.id) ?? equipment;
   const qty = Math.max(1, Math.round(cleanNum(input.quantity, 1)));
-  if (qty > equipment.availableQuantity) {
+  if (qty > liveEq.availableQuantity) {
     throw new Error('Quantité indisponible pour cet équipement.');
   }
 
   const loanId = makeDocId('loan');
-  const eqRef = doc(db, 'workspaces', workspaceId, 'equipments', equipment.id);
-  const loanRef = doc(db, 'workspaces', workspaceId, 'equipmentLoans', loanId);
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.checkoutDate)
     ? input.checkoutDate
     : getTodayIso();
+  const nextAvailable = Math.max(0, liveEq.availableQuantity - qty);
+  const nowTs = makeTimestamp();
 
-  const nextAvailable = Math.max(0, equipment.availableQuantity - qty);
+  writeStore(workspaceId, {
+    ...store,
+    equipments: store.equipments.map((e) =>
+      e.id === liveEq.id ? { ...e, availableQuantity: nextAvailable, updatedAt: nowTs } : e
+    ),
+    equipmentLoans: [
+      ...store.equipmentLoans,
+      {
+        id: loanId,
+        workspaceId,
+        equipmentId: liveEq.id,
+        equipmentCode: cleanStr(liveEq.code, FIELD_LIMITS.sku) || 'EQ',
+        equipmentName: cleanStr(liveEq.name, FIELD_LIMITS.productName) || 'Équipement',
+        technicianName: cleanStr(input.technicianName, FIELD_LIMITS.technicianName) || 'Technicien',
+        technicianCode: cleanStr(input.technicianCode, FIELD_LIMITS.technicianCode),
+        quantity: qty,
+        taskOrVehicle: cleanStr(input.taskOrVehicle, FIELD_LIMITS.taskOrVehicle),
+        status: 'OUT',
+        checkoutDate: dateStr,
+        checkoutCondition: liveEq.condition,
+        returnDate: '',
+        returnCondition: '',
+        notes: cleanStr(input.notes, FIELD_LIMITS.notes),
+        createdBy: uid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      },
+    ],
+  });
 
-  try {
-    const batch = writeBatch(db);
-    batch.update(eqRef, {
-      availableQuantity: nextAvailable,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(loanRef, {
-      workspaceId,
-      equipmentId: equipment.id,
-      equipmentCode: cleanStr(equipment.code, FIELD_LIMITS.sku) || 'EQ',
-      equipmentName: cleanStr(equipment.name, FIELD_LIMITS.productName) || 'Équipement',
-      technicianName: cleanStr(input.technicianName, FIELD_LIMITS.technicianName) || 'Technicien',
-      technicianCode: cleanStr(input.technicianCode, FIELD_LIMITS.technicianCode),
-      quantity: qty,
-      taskOrVehicle: cleanStr(input.taskOrVehicle, FIELD_LIMITS.taskOrVehicle),
-      status: 'OUT',
-      checkoutDate: dateStr,
-      checkoutCondition: equipment.condition,
-      returnDate: '',
-      returnCondition: '',
-      notes: cleanStr(input.notes, FIELD_LIMITS.notes),
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return loanId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/equipmentLoans/${loanId}`);
-  }
+  return loanId;
 }
 
 export async function returnEquipmentLoan(
@@ -1792,55 +1847,52 @@ export async function returnEquipmentLoan(
     notes: string;
   }
 ): Promise<void> {
-  const loanRef = doc(db, 'workspaces', workspaceId, 'equipmentLoans', loan.id);
+  const store = getOrCreateStore(workspaceId);
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.returnDate)
     ? input.returnDate
     : getTodayIso();
+  const nowTs = makeTimestamp();
 
-  try {
-    const batch = writeBatch(db);
-    batch.update(loanRef, {
-      status: 'RETURNED',
-      returnDate: dateStr,
-      returnCondition: input.returnCondition,
-      notes: cleanStr(input.notes || loan.notes, FIELD_LIMITS.notes),
-      updatedAt: serverTimestamp(),
-    });
+  const liveEq = equipment
+    ? store.equipments.find((e) => e.id === equipment.id) ?? equipment
+    : store.equipments.find((e) => e.id === loan.equipmentId);
 
-    if (equipment) {
-      const eqRef = doc(db, 'workspaces', workspaceId, 'equipments', equipment.id);
-      const nextAvailable = Math.min(
-        equipment.totalQuantity,
-        equipment.availableQuantity + loan.quantity
-      );
-      if (input.returnCondition !== equipment.condition) {
-        batch.update(eqRef, {
-          availableQuantity: nextAvailable,
-          condition: input.returnCondition,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.update(eqRef, {
-          availableQuantity: nextAvailable,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/equipmentLoans/${loan.id}`);
-  }
+  writeStore(workspaceId, {
+    ...store,
+    equipmentLoans: store.equipmentLoans.map((l) =>
+      l.id === loan.id
+        ? {
+            ...l,
+            status: 'RETURNED',
+            returnDate: dateStr,
+            returnCondition: input.returnCondition,
+            notes: cleanStr(input.notes || loan.notes, FIELD_LIMITS.notes),
+            updatedAt: nowTs,
+          }
+        : l
+    ),
+    equipments: liveEq
+      ? store.equipments.map((e) =>
+          e.id === liveEq.id
+            ? {
+                ...e,
+                availableQuantity: Math.min(liveEq.totalQuantity, liveEq.availableQuantity + loan.quantity),
+                condition: input.returnCondition,
+                updatedAt: nowTs,
+              }
+            : e
+        )
+      : store.equipments,
+  });
 }
 
 export async function deleteEquipmentLoan(
   workspaceId: string,
   loanId: string
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/equipmentLoans/${loanId}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'equipmentLoans', loanId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const store = getOrCreateStore(workspaceId);
+  writeStore(workspaceId, {
+    ...store,
+    equipmentLoans: store.equipmentLoans.filter((l) => l.id !== loanId),
+  });
 }

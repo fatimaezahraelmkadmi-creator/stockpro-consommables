@@ -2,35 +2,26 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Clock,
-  Cloud,
   Eye,
   EyeOff,
   Lock,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import type { AuthSession } from '../types';
 import { LanguageSwitcher, useI18n } from '../i18n/LanguageContext';
 import { ToyotaBrandMark } from './ToyotaBrandMark';
 
 interface LoginScreenProps {
-  firebaseUser: User | null;
   pendingSession: AuthSession | null;
   onSessionVerified: (session: AuthSession) => void;
-  onGoogleConnect: () => Promise<void>;
-  onResetPending: () => void;
   syncingWorkspace: boolean;
   syncError: string | null;
   infoNotice?: string | null;
 }
 
 export function LoginScreen({
-  firebaseUser,
   pendingSession,
   onSessionVerified,
-  onGoogleConnect,
-  onResetPending,
   syncingWorkspace,
   syncError,
   infoNotice,
@@ -41,7 +32,6 @@ export function LoginScreen({
   const [showSecret, setShowSecret] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [connectingCloud, setConnectingCloud] = useState(false);
 
   async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -103,35 +93,6 @@ export function LoginScreen({
     }
   }
 
-  async function handleCloudButton() {
-    setError(null);
-    setConnectingCloud(true);
-    try {
-      await onGoogleConnect();
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-blocked') {
-        setError(
-          'Votre navigateur a bloqué la fenêtre Google. Autorisez les pop-ups pour ce site puis réessayez.'
-        );
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setError('La fenêtre de connexion Google a été fermée avant la fin. Cliquez à nouveau pour réessayer.');
-      } else if (code === 'auth/unauthorized-domain') {
-        setError(
-          `Domaine non autorisé dans Firebase (${window.location.hostname}). Ajoutez-le dans Firebase Console → Authentication → Settings → Authorized domains.`
-        );
-      } else if (code === 'auth/network-request-failed') {
-        setError('Connexion réseau impossible vers Firebase. Vérifiez votre accès internet et réessayez.');
-      } else {
-        setError(err instanceof Error ? err.message : t('login.popupError'));
-      }
-    } finally {
-      setConnectingCloud(false);
-    }
-  }
-
-  const awaitingCloudAuth = Boolean(pendingSession && !firebaseUser);
-
   return (
     <div className="min-h-screen bg-[#ECFDF5] grid grid-cols-1 lg:grid-cols-12">
       {/* Left architectural brand panel */}
@@ -173,57 +134,7 @@ export function LoginScreen({
         </div>
 
         <div className="w-full max-w-md bg-[#D1FAE5] border border-emerald-300 rounded-xl p-8 shadow-xs">
-          {awaitingCloudAuth ? (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="w-11 h-11 rounded-lg bg-emerald-200/80 text-emerald-800 flex items-center justify-center">
-                  <Cloud className="w-5 h-5" />
-                </div>
-                <h2 className="font-display text-2xl font-semibold text-emerald-950">
-                  {t('login.cloudReqTitle')}
-                </h2>
-                <p className="text-sm text-emerald-900/80 leading-relaxed">
-                  {t('login.cloudReqDesc', { username: pendingSession?.username ?? '' })}
-                </p>
-              </div>
-
-              {(error || syncError) && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-                  {error || syncError}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCloudButton}
-                disabled={connectingCloud || syncingWorkspace}
-                className="w-full flex items-center justify-center gap-2.5 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
-              >
-                {connectingCloud || syncingWorkspace ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>{t('login.cloudConnecting')}</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>{t('login.cloudOpen')}</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  onResetPending();
-                }}
-                className="w-full text-center text-xs font-medium text-emerald-800 hover:text-emerald-950 py-1 transition-colors"
-              >
-                {t('login.backToLogin')}
-              </button>
-            </div>
-          ) : syncingWorkspace ? (
+          {syncingWorkspace ? (
             <div className="py-12 text-center space-y-4">
               <RefreshCw className="w-7 h-7 text-emerald-700 animate-spin mx-auto" />
               <div className="space-y-1">
