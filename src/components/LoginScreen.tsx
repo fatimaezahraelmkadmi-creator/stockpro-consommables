@@ -109,7 +109,22 @@ export function LoginScreen({
     try {
       await onGoogleConnect();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('login.popupError'));
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-blocked') {
+        setError(
+          'Votre navigateur a bloqué la fenêtre Google. Autorisez les pop-ups pour ce site puis réessayez.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('La fenêtre de connexion Google a été fermée avant la fin. Cliquez à nouveau pour réessayer.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `Domaine non autorisé dans Firebase (${window.location.hostname}). Ajoutez-le dans Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setError('Connexion réseau impossible vers Firebase. Vérifiez votre accès internet et réessayez.');
+      } else {
+        setError(err instanceof Error ? err.message : t('login.popupError'));
+      }
     } finally {
       setConnectingCloud(false);
     }
