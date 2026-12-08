@@ -1,0 +1,6 @@
+{
+  "name": "StockPro Consommables",
+  "description": "Logiciel de gestion de stock des produits consommables avec alertes automatiques, saisie rapide, facturation fournisseurs et techniciens, et rapports mensuels synchronisés.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

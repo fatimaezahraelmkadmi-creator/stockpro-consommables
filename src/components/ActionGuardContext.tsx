@@ -1,0 +1,215 @@
+import React, { createContext, useCallback, useContext, useState } from 'react';
+import { Eye, EyeOff, Lock, X } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
+
+export interface ProtectedActionRequest {
+  title?: string;
+  description: string;
+  confirmLabel?: string;
+  variant: 'edit' | 'delete';
+  onConfirm: () => void | Promise<void>;
+}
+
+interface ActionGuardContextValue {
+  requirePassword: (request: ProtectedActionRequest) => void;
+}
+
+const ActionGuardContext = createContext<ActionGuardContextValue | null>(null);
+
+interface ActionGuardProviderProps {
+  sessionToken: string;
+  children: React.ReactNode;
+}
+
+export function ActionGuardProvider({ sessionToken, children }: ActionGuardProviderProps) {
+  const { t } = useI18n();
+  const [pending, setPending] = useState<ProtectedActionRequest | null>(null);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const requirePassword = useCallback((request: ProtectedActionRequest) => {
+    setPending(request);
+    setPassword('');
+    setShowPassword(false);
+    setError(null);
+  }, []);
+
+  function closeModal() {
+    if (checking) return;
+    setPending(null);
+    setPassword('');
+    setError(null);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pending) return;
+    setError(null);
+    setChecking(true);
+
+    try {
+      let res: Response | null = null;
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          res = await fetch('/api/auth/verify-action', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${sessionToken}`,
+            },
+            body: JSON.stringify({ password: password.trim() }),
+          });
+          if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          res = null;
+        }
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        }
+      }
+
+      if (!res) {
+        throw lastErr ?? new Error(t('guard.errVerify'));
+      }
+
+      const data = (await res.json().catch(() => ({}))) as { verified?: boolean; error?: string };
+      if (!res.ok || !data.verified) {
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          setError(t('login.serverUnreachable'));
+        } else {
+          setError(data.error || t('guard.errWrong'));
+        }
+        return;
+      }
+
+      const callback = pending.onConfirm;
+      await callback();
+      setPending(null);
+      setPassword('');
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('guard.errVerify'));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <ActionGuardContext.Provider value={{ requirePassword }}>
+      {children}
+
+      {pending && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/55 flex items-center justify-center p-4 no-print">
+          <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl w-full max-w-md overflow-hidden shadow-xl">
+            <div className="px-6 py-4 border-b border-emerald-300/80 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    pending.variant === 'delete'
+                      ? 'bg-red-50 text-red-700 border border-red-200'
+                      : 'bg-white text-[#064E3B] border border-emerald-300'
+                  }`}
+                >
+                  <Lock className="w-4 h-4" />
+                </div>
+                <h3 className="font-display text-base font-semibold text-emerald-950 truncate">
+                  {pending.title ||
+                    (pending.variant === 'delete' ? t('guard.titleDelete') : t('guard.titleEdit'))}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={checking}
+                className="p-1 text-emerald-900/70 hover:text-emerald-950 disabled:opacity-40"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <p className="text-sm text-emerald-900/85 leading-relaxed">{pending.description}</p>
+
+              {error && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="action-guard-password"
+                  className="block text-xs font-medium text-emerald-950"
+                >
+                  {t('guard.passwordLabel')}
+                </label>
+                <div className="relative">
+                  <input
+                    id="action-guard-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoFocus
+                    autoComplete="off"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t('guard.passwordPlaceholder')}
+                    className="w-full ps-3.5 pe-10 py-2.5 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={t('login.togglePassword')}
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-emerald-800/70 hover:text-emerald-950"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={checking}
+                  className="px-4 py-2 text-sm font-medium text-emerald-950 bg-white border border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 rounded-lg"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={checking}
+                  className={`px-4 py-2 text-sm font-semibold text-white rounded-lg disabled:opacity-60 ${
+                    pending.variant === 'delete'
+                      ? 'bg-red-600 hover:bg-red-700'
+                      : 'bg-[#064E3B] hover:bg-emerald-900'
+                  }`}
+                >
+                  {checking
+                    ? t('login.verifying')
+                    : pending.confirmLabel ||
+                      (pending.variant === 'delete'
+                        ? t('guard.confirmDelete')
+                        : t('guard.confirmEdit'))}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </ActionGuardContext.Provider>
+  );
+}
+
+export function useActionGuard(): ActionGuardContextValue {
+  const ctx = useContext(ActionGuardContext);
+  if (!ctx) {
+    throw new Error('useActionGuard must be used within ActionGuardProvider');
+  }
+  return ctx;
+}

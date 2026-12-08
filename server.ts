@@ -1,0 +1,443 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Cryptographic signing key (read from env or ephemeral 32-byte key in memory)
+const SESSION_SECRET =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
+    ? process.env.SESSION_SECRET
+    : crypto.randomBytes(32).toString('hex');
+
+// Pre-computed salted scrypt hashes for default account bootstrap (never plaintext)
+const DEFAULT_USERNAME = 'RAJA';
+const DEFAULT_PASSWORD_SALT = '8a3f9c2e1b4d7a6f5e0c3b2a9d8e7f1c';
+const DEFAULT_PASSWORD_HASH =
+  'dc3b5582fed0857d81ae1d5a7494f159635f91b13a34b55805de469e88c8e2d798f2f0de250c09ac652aab3a64719c62507dcf32c14116a9d72d2816026f95d9';
+// Pre-computed salted scrypt hash for sensitive operations (edit / delete) verification
+const DEFAULT_ACTION_PASSWORD_SALT = '4c7e2b9a6f1d803e5b2c9a4d7e1f8a3b';
+const DEFAULT_ACTION_PASSWORD_HASH =
+  '29c35e2e4e1b3ecd9ebe0e46423f15ef1ef3165fff2b21b4190c45c2f316d61217132ca3d08ed861de7440b635f8e64739ce9bf19a06b7d218f7d8c1f6f9c0b1';
+// Stable cryptographic seed used to derive the Firestore workspace vault proof
+const DEFAULT_VAULT_KEY_SEED =
+  'b8759fa2efb2a7b0f41174bca0c34da3ef066ce53c8b7c79ef0c5d82cb498f45370d8def5063238248dbd71a84689ff94d77950db866a449a7ce93851fab1583';
+
+interface StoredPasswordHash {
+  salt: string;
+  hash: string;
+  updatedAt: string;
+}
+
+const CREDENTIALS_STORE_PATH = path.resolve(__dirname, '.stockpro-credentials.json');
+let customPasswordRecord: StoredPasswordHash | null = loadStoredPasswordHash();
+
+function loadStoredPasswordHash(): StoredPasswordHash | null {
+  if (!CREDENTIALS_STORE_PATH.startsWith(__dirname + path.sep)) return null;
+  try {
+    if (!fs.existsSync(CREDENTIALS_STORE_PATH)) return null;
+    const raw = fs.readFileSync(CREDENTIALS_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredPasswordHash>;
+    if (
+      typeof parsed.salt === 'string' &&
+      /^[a-f0-9]{32}$/.test(parsed.salt) &&
+      typeof parsed.hash === 'string' &&
+      /^[a-f0-9]{128}$/.test(parsed.hash)
+    ) {
+      return {
+        salt: parsed.salt,
+        hash: parsed.hash,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Ignore unreadable or malformed credential hash store
+  }
+  return null;
+}
+
+function saveStoredPasswordHash(record: StoredPasswordHash): void {
+  if (!CREDENTIALS_STORE_PATH.startsWith(__dirname + path.sep)) {
+    throw new Error('Chemin de stockage invalide.');
+  }
+  fs.writeFileSync(CREDENTIALS_STORE_PATH, JSON.stringify(record, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+}
+
+const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes of inactivity
+const revokedTokens = new Map<string, number>();
+const sessionLastActivity = new Map<string, number>();
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function scryptHash(secret: string, salt: string): string {
+  return crypto.scryptSync(secret, salt, 64).toString('hex');
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getExpectedUsername(): string {
+  return (process.env.STOCK_ADMIN_USERNAME?.trim() || DEFAULT_USERNAME).toUpperCase();
+}
+
+function verifyPassword(candidate: string): boolean {
+  if (customPasswordRecord) {
+    return safeEqualHex(scryptHash(candidate, customPasswordRecord.salt), customPasswordRecord.hash);
+  }
+  const envPass = process.env.STOCK_ADMIN_PASSWORD?.trim();
+  if (envPass) {
+    const salt = 'env_pw_salt_v1';
+    return safeEqualHex(scryptHash(candidate, salt), scryptHash(envPass, salt));
+  }
+  return safeEqualHex(scryptHash(candidate, DEFAULT_PASSWORD_SALT), DEFAULT_PASSWORD_HASH);
+}
+
+function verifyActionPassword(candidate: string): boolean {
+  const envActionPass = process.env.STOCK_ACTION_PASSWORD?.trim();
+  if (envActionPass) {
+    const salt = 'env_action_pw_salt_v1';
+    return safeEqualHex(scryptHash(candidate, salt), scryptHash(envActionPass, salt));
+  }
+  return safeEqualHex(
+    scryptHash(candidate, DEFAULT_ACTION_PASSWORD_SALT),
+    DEFAULT_ACTION_PASSWORD_HASH
+  );
+}
+
+function getWorkspaceId(username: string): string {
+  const clean = username.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return `ws_${clean || 'stock'}_consumables`;
+}
+
+function computeVaultProof(workspaceId: string): string {
+  // Preserve exact vault proof derivation so existing Firestore workspace data stays linked across devices
+  const legacyEnvSeed = process.env.STOCK_RECOVERY_PASSWORD?.trim();
+  const keyMaterial = legacyEnvSeed
+    ? scryptHash(legacyEnvSeed, 'env_rec_salt_v1')
+    : DEFAULT_VAULT_KEY_SEED;
+  return crypto.createHmac('sha256', keyMaterial).update(workspaceId).digest('hex');
+}
+
+interface SessionPayload {
+  sub: string;
+  wid: string;
+  exp: number;
+  jti: string;
+}
+
+function pruneExpiredState(now: number): void {
+  for (const [jti, lastSeen] of sessionLastActivity.entries()) {
+    if (now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+      sessionLastActivity.delete(jti);
+    }
+  }
+  for (const [tok, exp] of revokedTokens.entries()) {
+    if (now > exp) {
+      revokedTokens.delete(tok);
+    }
+  }
+  for (const [ip, bucket] of rateLimitBuckets.entries()) {
+    if (now > bucket.resetAt) {
+      rateLimitBuckets.delete(ip);
+    }
+  }
+}
+
+function signSessionToken(username: string, workspaceId: string): { token: string; expiresAt: number } {
+  const now = Date.now();
+  pruneExpiredState(now);
+  const expiresAt = now + 12 * 60 * 60 * 1000; // 12 hours max lifetime
+  const jti = crypto.randomBytes(12).toString('hex');
+  const payload: SessionPayload = {
+    sub: username,
+    wid: workspaceId,
+    exp: expiresAt,
+    jti,
+  };
+  sessionLastActivity.set(jti, now);
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return { token: `${encoded}.${sig}`, expiresAt };
+}
+
+function verifySessionToken(token: string): SessionPayload | null {
+  if (!token || revokedTokens.has(token)) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  if (!safeEqualHex(sig, expectedSig)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
+    if (!payload.sub || !payload.wid || typeof payload.exp !== 'number' || !payload.jti) return null;
+    const now = Date.now();
+    if (now > payload.exp) {
+      sessionLastActivity.delete(payload.jti);
+      return null;
+    }
+    const lastSeen = sessionLastActivity.get(payload.jti);
+    if (lastSeen !== undefined && now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+      sessionLastActivity.delete(payload.jti);
+      revokedTokens.set(token, payload.exp);
+      return null;
+    }
+    sessionLastActivity.set(payload.jti, now);
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  if (rateLimitBuckets.size > 500) {
+    pruneExpiredState(now);
+  }
+  const bucket = rateLimitBuckets.get(ip);
+  if (!bucket || now > bucket.resetAt) {
+    rateLimitBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (bucket.count >= 25) return false;
+  bucket.count += 1;
+  return true;
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ error: 'Trop de tentatives. Veuillez patienter une minute.' });
+      return;
+    }
+
+    const body = req.body as { username?: unknown; password?: unknown };
+    const username = typeof body.username === 'string' ? body.username.trim().toUpperCase() : '';
+    const password = typeof body.password === 'string' ? body.password.trim() : '';
+
+    if (!username || !password || username.length > 64 || password.length > 128) {
+      res.status(400).json({ error: 'Veuillez saisir un identifiant et un mot de passe valides.' });
+      return;
+    }
+
+    const expectedUser = getExpectedUsername();
+    if (username !== expectedUser || !verifyPassword(password)) {
+      res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' });
+      return;
+    }
+
+    const workspaceId = getWorkspaceId(expectedUser);
+    const vaultProof = computeVaultProof(workspaceId);
+    const { token, expiresAt } = signSessionToken(expectedUser, workspaceId);
+
+    res.json({
+      token,
+      username: expectedUser,
+      workspaceId,
+      vaultProof,
+      expiresAt,
+    });
+  });
+
+  app.get('/api/auth/session', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    res.json({
+      authenticated: true,
+      username: payload.sub,
+      workspaceId: payload.wid,
+      vaultProof: computeVaultProof(payload.wid),
+      expiresAt: payload.exp,
+    });
+  });
+
+  app.post('/api/auth/ping', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ ok: false, expired: true });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/auth/verify-action', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ error: 'Trop de tentatives. Veuillez patienter une minute.' });
+      return;
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+      return;
+    }
+
+    const body = req.body as { password?: unknown };
+    const password = typeof body.password === 'string' ? body.password.trim() : '';
+    if (!password || password.length > 128) {
+      res.status(400).json({ error: 'Veuillez saisir le mot de passe.' });
+      return;
+    }
+
+    if (!verifyActionPassword(password)) {
+      res.status(403).json({ error: 'Mot de passe de sécurité incorrect.' });
+      return;
+    }
+
+    res.json({ verified: true });
+  });
+
+  app.post('/api/auth/change-password', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ error: 'Trop de tentatives. Veuillez patienter une minute.' });
+      return;
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+      return;
+    }
+
+    const body = req.body as { currentPassword?: unknown; newPassword?: unknown };
+    const currentPassword =
+      typeof body.currentPassword === 'string' ? body.currentPassword.trim() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
+
+    if (!currentPassword || currentPassword.length > 128) {
+      res.status(400).json({ error: 'Veuillez saisir votre ancien mot de passe.' });
+      return;
+    }
+    if (!verifyPassword(currentPassword)) {
+      res.status(403).json({ error: 'L’ancien mot de passe est incorrect.' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res
+        .status(400)
+        .json({ error: 'Le nouveau mot de passe doit contenir entre 6 et 128 caractères.' });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      res
+        .status(400)
+        .json({ error: 'Le nouveau mot de passe doit être différent de l’ancien.' });
+      return;
+    }
+
+    const nextSalt = crypto.randomBytes(16).toString('hex');
+    const nextRecord: StoredPasswordHash = {
+      salt: nextSalt,
+      hash: scryptHash(newPassword, nextSalt),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      saveStoredPasswordHash(nextRecord);
+      customPasswordRecord = nextRecord;
+      res.json({ ok: true, updatedAt: nextRecord.updatedAt });
+    } catch {
+      res.status(500).json({ error: 'Impossible d’enregistrer le nouveau mot de passe.' });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (token) {
+      const payload = verifySessionToken(token);
+      if (payload?.jti) {
+        sessionLastActivity.delete(payload.jti);
+      }
+      revokedTokens.set(token, payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000);
+    }
+    res.json({ ok: true });
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Route API introuvable.' });
+  });
+
+  app.use(
+    (
+      err: Error & { status?: number; type?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api/')) {
+        if (err.type === 'entity.too.large') {
+          res.status(413).json({ error: 'Requête trop volumineuse.' });
+          return;
+        }
+        if (err instanceof SyntaxError || err.status === 400) {
+          res.status(400).json({ error: 'Corps JSON invalide.' });
+          return;
+        }
+        res.status(500).json({ error: 'Erreur interne du serveur.' });
+        return;
+      }
+      next(err);
+    }
+  );
+
+  if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`StockPro server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

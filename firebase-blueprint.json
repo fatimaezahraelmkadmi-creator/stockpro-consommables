@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Espace de gestion de stock lié à un compte utilisateur synchronisé sur tous les appareils.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountLabel": { "type": "string", "maxLength": 80 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vaultProofHash": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]{64}$" },
+        "currency": { "type": "string", "enum": ["MAD", "EUR", "USD"] },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "alertSettings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "accountLabel", "ownerUid", "vaultProofHash", "currency", "companyName", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Appareil/utilisateur autorisé à accéder aux collections d'un espace de stock.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "vaultProof": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]{64}$" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "uid", "role", "vaultProof", "joinedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produit consommable suivi en stock avec seuil d'alerte automatique.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "unit": { "type": "string", "maxLength": 24 },
+        "unitsPerPack": { "type": "number" },
+        "packUnit": { "type": "string", "maxLength": 24 },
+        "currentStock": { "type": "number" },
+        "minThreshold": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "supplierName": { "type": "string", "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 60 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "sku", "name", "category", "unit", "currentStock", "minThreshold", "purchasePrice", "sellingPrice", "supplierName", "location", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Historique complet et immuable des entrées, sorties et ajustements de marchandises.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "maxLength": 120 },
+        "productSku": { "type": "string", "maxLength": 40 },
+        "productUnit": { "type": "string", "maxLength": 24 },
+        "type": { "type": "string", "enum": ["IN", "OUT", "ADJUSTMENT"] },
+        "source": { "type": "string", "enum": ["QUICK_ENTRY", "QUICK_EXIT", "SUPPLIER_INVOICE", "TECHNICIAN_INVOICE", "INVENTORY_ADJUSTMENT"] },
+        "quantity": { "type": "number" },
+        "stockBefore": { "type": "number" },
+        "stockAfter": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "referenceLabel": { "type": "string", "maxLength": 120 },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "movementDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "productId", "productName", "productSku", "productUnit", "type", "source", "quantity", "stockBefore", "stockAfter", "unitPrice", "totalAmount", "referenceId", "referenceLabel", "actorName", "notes", "movementDate", "monthKey", "createdBy", "createdAt"]
+    },
+    "SupplierInvoice": {
+      "title": "SupplierInvoice",
+      "description": "Facture d'achat fournisseur incrémentant automatiquement les quantités en stock.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "supplierName": { "type": "string", "maxLength": 100 },
+        "technicianName": { "type": "string", "maxLength": 100 },
+        "invoiceDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["VALIDATED", "PAID"] },
+        "itemsCount": { "type": "number" },
+        "totalQuantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "invoiceNumber", "supplierName", "invoiceDate", "monthKey", "status", "itemsCount", "totalQuantity", "totalAmount", "items", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TechnicianInvoice": {
+      "title": "TechnicianInvoice",
+      "description": "Facture de sortie consommables établie au nom d'un technicien et déduite automatiquement du stock.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "technicianName": { "type": "string", "maxLength": 100 },
+        "technicianCode": { "type": "string", "maxLength": 40 },
+        "srCode": { "type": "string", "maxLength": 60 },
+        "siteOrProject": { "type": "string", "maxLength": 120 },
+        "invoiceDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["BILLED", "PAID"] },
+        "itemsCount": { "type": "number" },
+        "totalQuantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "invoiceNumber", "technicianName", "technicianCode", "siteOrProject", "invoiceDate", "monthKey", "status", "itemsCount", "totalQuantity", "totalAmount", "items", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Technician": {
+      "title": "Technician",
+      "description": "Référentiel des techniciens habilités à prélever et être facturés sur les consommables.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 40 },
+        "specialty": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "name", "code", "specialty", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Référentiel des fournisseurs de produits consommables.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "name", "category", "city", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AlertMessage": {
+      "title": "AlertMessage",
+      "description": "Message d'alerte généré et envoyé automatiquement lorsqu'un produit atteint son seuil de rupture.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "maxLength": 120 },
+        "productSku": { "type": "string", "maxLength": 40 },
+        "productUnit": { "type": "string", "maxLength": 24 },
+        "currentStock": { "type": "number" },
+        "minThreshold": { "type": "number" },
+        "severity": { "type": "string", "enum": ["RUPTURE", "LOW_STOCK"] },
+        "recipient": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "deliveryStatus": { "type": "string", "enum": ["SENT_AUTO", "PARTIAL", "FAILED", "IN_APP_ONLY"] },
+        "channelsSent": { "type": "array" },
+        "channelErrors": { "type": "array" },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "productId", "productName", "productSku", "productUnit", "currentStock", "minThreshold", "severity", "recipient", "message", "deliveryStatus", "channelsSent", "channelErrors", "read", "createdBy", "createdAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Équipement ou outil réutilisable prêté aux techniciens puis retourné au stock après la tâche.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "serialNumber": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 60 },
+        "condition": { "type": "string", "enum": ["GOOD", "MAINTENANCE", "DAMAGED"] },
+        "totalQuantity": { "type": "number" },
+        "availableQuantity": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "code", "name", "category", "serialNumber", "location", "condition", "totalQuantity", "availableQuantity", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EquipmentLoan": {
+      "title": "EquipmentLoan",
+      "description": "Pointage de prêt d'un équipement au nom d'un technicien et suivi de son retour au stock.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentCode": { "type": "string", "maxLength": 40 },
+        "equipmentName": { "type": "string", "maxLength": 120 },
+        "technicianName": { "type": "string", "maxLength": 100 },
+        "technicianCode": { "type": "string", "maxLength": 40 },
+        "quantity": { "type": "number" },
+        "taskOrVehicle": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["OUT", "RETURNED"] },
+        "checkoutDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "checkoutCondition": { "type": "string", "enum": ["GOOD", "MAINTENANCE", "DAMAGED"] },
+        "returnDate": { "type": "string", "maxLength": 10 },
+        "returnCondition": { "type": "string", "enum": ["", "GOOD", "MAINTENANCE", "DAMAGED"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "equipmentId", "equipmentCode", "equipmentName", "technicianName", "technicianCode", "quantity", "taskOrVehicle", "status", "checkoutDate", "checkoutCondition", "returnDate", "returnCondition", "notes", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Document racine d'un espace de stock sécurisé."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Membres autorisés à lire et écrire dans l'espace de stock."
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalogue des produits consommables et leurs niveaux de stock."
+    },
+    "/workspaces/{workspaceId}/movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Journal immuable des entrées et sorties de marchandises."
+    },
+    "/workspaces/{workspaceId}/supplierInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/SupplierInvoice" },
+      "description": "Factures d'achat fournisseurs."
+    },
+    "/workspaces/{workspaceId}/technicianInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/TechnicianInvoice" },
+      "description": "Factures émises au nom des techniciens."
+    },
+    "/workspaces/{workspaceId}/technicians/{technicianId}": {
+      "schema": { "$ref": "#/entities/Technician" },
+      "description": "Liste des techniciens."
+    },
+    "/workspaces/{workspaceId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Liste des fournisseurs."
+    },
+    "/workspaces/{workspaceId}/alertMessages/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertMessage" },
+      "description": "Journal des messages d'alerte envoyés automatiquement au seuil de rupture."
+    },
+    "/workspaces/{workspaceId}/equipments/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Parc d'équipements et outillage réutilisables (PC de diagnostic, chignole, etc.)."
+    },
+    "/workspaces/{workspaceId}/equipmentLoans/{loanId}": {
+      "schema": { "$ref": "#/entities/EquipmentLoan" },
+      "description": "Pointage des sorties et retours d'équipements par technicien."
+    }
+  }
+}
