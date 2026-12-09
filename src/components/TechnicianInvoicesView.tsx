@@ -27,7 +27,13 @@ import {
   type Technician,
   type TechnicianInvoice,
 } from '../types';
-import { formatDateFr, formatMoney, formatPackBreakdown, formatQty } from '../utils/format';
+import {
+  formatDateFr,
+  formatMoney,
+  formatPackBreakdown,
+  formatQty,
+  getNextSequenceNumber,
+} from '../utils/format';
 import { downloadTechnicianInvoicePdf } from '../utils/invoicePdf';
 import { useActionGuard } from './ActionGuardContext';
 
@@ -132,8 +138,15 @@ export function TechnicianInvoicesView({
 
   function openNewBuilder() {
     setEditingInvoice(null);
-    const seq = String(invoices.length + 1).padStart(4, '0');
-    setInvoiceNumber(`FT-${new Date().getFullYear()}-${seq}`);
+    const year = new Date().getFullYear();
+    const prefix = `FT-${year}-`;
+    const seq = String(
+      getNextSequenceNumber(
+        invoices.map((i) => i.invoiceNumber),
+        prefix
+      )
+    ).padStart(4, '0');
+    setInvoiceNumber(`${prefix}${seq}`);
     const defaultName = knownTechnicianNames[0] ?? '';
     setTechnicianName(defaultName);
     setManualTechMode(knownTechnicianNames.length === 0);
@@ -446,21 +459,21 @@ export function TechnicianInvoicesView({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-emerald-700/70 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('techInv.searchPlaceholder')}
-              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
             />
           </div>
-          <div className="hidden md:block text-xs text-emerald-900/80 tabular-nums">
+          <div className="hidden md:block text-xs text-slate-600 tabular-nums">
             {t('common.invoicesCount', { n: filtered.length })} · {t('common.total')}{' '}
-            <span className="font-mono font-semibold text-emerald-950">
+            <span className="font-mono font-semibold text-slate-900">
               {formatMoney(totalBilled, currency, lang)}
             </span>
           </div>
@@ -470,7 +483,7 @@ export function TechnicianInvoicesView({
           type="button"
           onClick={openNewBuilder}
           disabled={products.length === 0}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+          className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>{t('techInv.newBtn')}</span>
@@ -479,15 +492,15 @@ export function TechnicianInvoicesView({
 
       {/* Technician Invoice Builder (Create or Edit) */}
       {showBuilder && (
-        <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-emerald-300/80 flex items-center justify-between">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <div>
-              <h2 className="font-display text-base font-semibold text-emerald-950">
+              <h2 className="font-display text-base font-semibold text-slate-900">
                 {editingInvoice
                   ? t('techInv.editTitle', { no: editingInvoice.invoiceNumber })
                   : t('techInv.createTitle')}
               </h2>
-              <p className="text-xs text-emerald-900/75 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {editingInvoice ? t('techInv.editSub') : t('techInv.createSub')}
               </p>
             </div>
@@ -497,7 +510,7 @@ export function TechnicianInvoicesView({
                 setShowBuilder(false);
                 setEditingInvoice(null);
               }}
-              className="p-1 text-emerald-900/70 hover:text-emerald-950"
+              className="p-1 text-slate-500 hover:text-slate-900"
             >
               <X className="w-5 h-5" />
             </button>
@@ -512,7 +525,7 @@ export function TechnicianInvoicesView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.fieldInvoiceNo')}
                 </label>
                 <input
@@ -521,11 +534,11 @@ export function TechnicianInvoicesView({
                   maxLength={FIELD_LIMITS.invoiceNumber}
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.fieldTechName')}
                 </label>
                 <select
@@ -538,7 +551,7 @@ export function TechnicianInvoicesView({
                         : ''
                   }
                   onChange={(e) => handleTechnicianSelect(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 >
                   <option value="">{t('techInv.selectTechOpt')}</option>
                   {knownTechnicianNames.map((name) => (
@@ -556,12 +569,12 @@ export function TechnicianInvoicesView({
                     value={technicianName}
                     onChange={(e) => handleTechnicianChange(e.target.value)}
                     placeholder={t('quick.techPlaceholder')}
-                    className="w-full mt-1.5 px-3 py-2 text-sm bg-white border border-emerald-500 rounded-lg focus:outline-none focus:border-emerald-700"
+                    className="w-full mt-1.5 px-3 py-2 text-sm bg-white border border-blue-500 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 )}
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.fieldTechCode')}
                 </label>
                 <input
@@ -570,11 +583,11 @@ export function TechnicianInvoicesView({
                   value={technicianCode}
                   onChange={(e) => setTechnicianCode(e.target.value)}
                   placeholder="TECH-01"
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.fieldSrCode')}
                 </label>
                 <input
@@ -583,11 +596,11 @@ export function TechnicianInvoicesView({
                   value={srCode}
                   onChange={(e) => setSrCode(e.target.value)}
                   placeholder={t('techInv.fieldSrPlaceholder')}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.fieldSite')}
                 </label>
                 <input
@@ -596,11 +609,11 @@ export function TechnicianInvoicesView({
                   value={siteOrProject}
                   onChange={(e) => setSiteOrProject(e.target.value)}
                   placeholder={t('techInv.fieldSitePlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('common.date')}
                 </label>
                 <input
@@ -608,7 +621,7 @@ export function TechnicianInvoicesView({
                   required
                   value={invoiceDate}
                   onChange={(e) => setInvoiceDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
             </div>
@@ -616,23 +629,23 @@ export function TechnicianInvoicesView({
             {/* Line items */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-emerald-950">
+                <label className="text-xs font-semibold text-slate-900">
                   {editingInvoice ? t('techInv.linesHeaderEdit') : t('techInv.linesHeaderCreate')}
                 </label>
                 <button
                   type="button"
                   onClick={addLine}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#064E3B] hover:text-emerald-900"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-700"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{t('techInv.addProduct')}</span>
                 </button>
               </div>
 
-              <div className="bg-emerald-50/80 border border-emerald-300 rounded-lg overflow-x-auto">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg overflow-x-auto">
                 <table className="w-full text-start border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                       <th className="py-2.5 px-3 text-start">{t('techInv.colProduct')}</th>
                       <th className="py-2.5 px-3 text-end w-48">{t('techInv.colQtyMinus')}</th>
                       <th className="py-2.5 px-3 text-end w-36">
@@ -642,7 +655,7 @@ export function TechnicianInvoicesView({
                       <th className="py-2.5 px-2 w-10"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-emerald-200/80">
+                  <tbody className="divide-y divide-slate-100">
                     {lines.map((line) => {
                       const prod = products.find((p) => p.id === line.productId);
                       const isMissingProduct = !prod;
@@ -670,7 +683,7 @@ export function TechnicianInvoicesView({
                               className={`w-full px-2.5 py-1.5 text-sm bg-white border rounded-md focus:outline-none ${
                                 isMissingProduct
                                   ? 'border-red-400 text-red-700'
-                                  : 'border-emerald-300 focus:border-emerald-600'
+                                  : 'border-slate-200 focus:border-blue-600'
                               }`}
                             >
                               {isMissingProduct && (
@@ -714,7 +727,7 @@ export function TechnicianInvoicesView({
                                 className={`w-full px-2.5 py-1.5 text-end font-mono text-sm bg-white border rounded-md focus:outline-none tabular-nums ${
                                   exceeds
                                     ? 'border-red-400 text-red-700'
-                                    : 'border-emerald-300 focus:border-emerald-600'
+                                    : 'border-slate-200 focus:border-blue-600'
                                 }`}
                               />
                               {hasPack && prod && (
@@ -725,7 +738,7 @@ export function TechnicianInvoicesView({
                                       inputMode: e.target.value as 'UNIT' | 'PACK',
                                     })
                                   }
-                                  className="px-2 py-1.5 text-xs bg-white border border-emerald-300 rounded-md focus:outline-none focus:border-emerald-600 whitespace-nowrap"
+                                  className="px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600 whitespace-nowrap"
                                 >
                                   <option value="UNIT">
                                     {t('pack.modeUnit', { unit: tUnit(prod.unit) })}
@@ -740,7 +753,7 @@ export function TechnicianInvoicesView({
                               )}
                             </div>
                             {hasPack && prod && line.inputMode === 'PACK' && (
-                              <p className="text-[11px] font-mono text-emerald-800 text-end mt-0.5 tabular-nums">
+                              <p className="text-[11px] font-mono text-blue-600 text-end mt-0.5 tabular-nums">
                                 {t('pack.convertedPreview', {
                                   qty: formatQty(effectiveQty, lang),
                                   unit: tUnit(prod.unit),
@@ -752,17 +765,17 @@ export function TechnicianInvoicesView({
                             <input
                               type="number"
                               min="0"
-                              step="0.01"
+                              step="any"
                               required
                               value={line.unitPrice}
                               onChange={(e) =>
                                 updateLine(line.key, { unitPrice: Number(e.target.value) })
                               }
-                              className="w-full px-2.5 py-1.5 text-end font-mono text-sm bg-white border border-emerald-300 rounded-md focus:outline-none focus:border-emerald-600 tabular-nums"
+                              className="w-full px-2.5 py-1.5 text-end font-mono text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600 tabular-nums"
                             />
                           </td>
                           <td className="py-2 px-3 text-end font-mono text-xs tabular-nums whitespace-nowrap">
-                            <div className="font-semibold text-emerald-950">
+                            <div className="font-semibold text-slate-900">
                               {formatMoney(subTotal, currency, lang)}
                             </div>
                             {isMissingProduct ? (
@@ -777,7 +790,7 @@ export function TechnicianInvoicesView({
                                     ? 'text-red-600 font-semibold'
                                     : hitsAlert
                                       ? 'text-amber-700 font-medium'
-                                      : 'text-emerald-900/75'
+                                      : 'text-slate-500'
                                 }`}
                               >
                                 {(exceeds || hitsAlert) && <AlertTriangle className="w-3 h-3" />}
@@ -792,7 +805,7 @@ export function TechnicianInvoicesView({
                               type="button"
                               onClick={() => removeLine(line.key)}
                               disabled={lines.length === 1}
-                              className="p-1 text-emerald-900/60 hover:text-red-600 disabled:opacity-30"
+                              className="p-1 text-slate-400 hover:text-red-600 disabled:opacity-30"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -807,20 +820,20 @@ export function TechnicianInvoicesView({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-4 space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('common.status')}
                 </label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'BILLED' | 'PAID')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 >
                   <option value="BILLED">{t('techInv.statusBilledOpt')}</option>
                   <option value="PAID">{t('techInv.statusPaidOpt')}</option>
                 </select>
               </div>
               <div className="md:col-span-4 space-y-1">
-                <label className="block text-xs font-medium text-emerald-950">
+                <label className="block text-xs font-medium text-slate-900">
                   {t('techInv.observationsField')}
                 </label>
                 <input
@@ -829,40 +842,40 @@ export function TechnicianInvoicesView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder={t('techInv.observationsPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
-              <div className="md:col-span-4 bg-white border border-emerald-300 rounded-lg p-3.5 flex items-center justify-between">
-                <div className="text-xs text-emerald-900">
+              <div className="md:col-span-4 bg-white border border-slate-200 rounded-lg p-3.5 flex items-center justify-between">
+                <div className="text-xs text-slate-600">
                   <p>{t('common.linesCount', { n: lines.length })}</p>
                   <p className="font-mono tabular-nums">
                     {t('techInv.unitsFromStock', { qty: formatQty(draftQty, lang) })}
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="text-xs text-emerald-900/75">{t('techInv.totalToBill')}</p>
-                  <p className="font-mono text-lg font-semibold text-emerald-950 tabular-nums">
+                  <p className="text-xs text-slate-500">{t('techInv.totalToBill')}</p>
+                  <p className="font-mono text-lg font-semibold text-slate-900 tabular-nums">
                     {formatMoney(draftTotal, currency, lang)}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-emerald-300/80">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
               <button
                 type="button"
                 onClick={() => {
                   setShowBuilder(false);
                   setEditingInvoice(null);
                 }}
-                className="px-4 py-2 text-sm font-medium text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg"
+                className="px-4 py-2 text-sm font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={submitting || hasStockConflict}
-                className="px-5 py-2 text-sm font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-50 rounded-lg"
+                className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
               >
                 {submitting
                   ? t('common.saving')
@@ -876,17 +889,17 @@ export function TechnicianInvoicesView({
       )}
 
       {/* Technician Invoices Table */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <p className="text-sm font-medium text-emerald-950">{t('techInv.emptyTitle')}</p>
-            <p className="text-xs text-emerald-900/75">{t('techInv.emptySub')}</p>
+            <p className="text-sm font-medium text-slate-900">{t('techInv.emptyTitle')}</p>
+            <p className="text-xs text-slate-500">{t('techInv.emptySub')}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
-                <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="py-3 px-4 text-start">{t('supInv.fieldInvoiceNo')}</th>
                   <th className="py-3 px-4 text-start">{t('common.date')}</th>
                   <th className="py-3 px-4 text-start">{t('techInv.colTechSite')}</th>
@@ -896,43 +909,43 @@ export function TechnicianInvoicesView({
                   <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-200/90 text-sm">
+              <tbody className="divide-y divide-slate-100 text-sm">
                 {filtered.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-emerald-200/40 transition-colors">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-emerald-950 whitespace-nowrap">
+                  <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                       <div>{inv.invoiceNumber}</div>
                       {inv.srCode && (
-                        <div className="text-[11px] font-medium text-emerald-800 mt-0.5">
+                        <div className="text-[11px] font-medium text-blue-600 mt-0.5">
                           {t('techInv.srPrefix', { code: inv.srCode })}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-emerald-900/80 whitespace-nowrap tabular-nums">
+                    <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                       {formatDateFr(inv.invoiceDate, lang)}
                     </td>
                     <td className="py-3 px-4">
-                      <p className="font-medium text-emerald-950">
+                      <p className="font-medium text-slate-900">
                         {inv.technicianName}
                         {inv.technicianCode && (
-                          <span className="ms-1.5 font-mono text-xs font-normal text-emerald-900/75">
+                          <span className="ms-1.5 font-mono text-xs font-normal text-slate-500">
                             · {inv.technicianCode}
                           </span>
                         )}
                       </p>
                       {inv.siteOrProject && (
-                        <p className="text-xs text-emerald-900/75">{inv.siteOrProject}</p>
+                        <p className="text-xs text-slate-500">{inv.siteOrProject}</p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-end font-mono text-xs text-emerald-900/80 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-4 text-end font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                       {t('common.linesCount', { n: inv.itemsCount })} · -
                       {formatQty(inv.totalQuantity, lang)} {t('common.unitShort')}
                     </td>
-                    <td className="py-3 px-4 text-end font-mono text-sm font-semibold text-emerald-950 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-4 text-end font-mono text-sm font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                       {formatMoney(inv.totalAmount, currency, lang)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-xs font-medium">
                       {inv.status === 'PAID' ? (
-                        <span className="text-emerald-800">{t('techInv.statusPaid')}</span>
+                        <span className="text-emerald-700">{t('techInv.statusPaid')}</span>
                       ) : (
                         <span className="text-amber-700">{t('techInv.statusBilled')}</span>
                       )}
@@ -943,7 +956,7 @@ export function TechnicianInvoicesView({
                           <button
                             type="button"
                             onClick={() => handleMarkPaid(inv)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-emerald-900 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-md"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{t('techInv.statusPaid')}</span>
@@ -952,7 +965,7 @@ export function TechnicianInvoicesView({
                         <button
                           type="button"
                           onClick={() => setPreviewInvoice(inv)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-md"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-md"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{t('techInv.invoiceBtn')}</span>
@@ -961,7 +974,7 @@ export function TechnicianInvoicesView({
                           type="button"
                           onClick={() => handleDownloadPdf(inv)}
                           title={t('common.downloadPdf')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-md"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
                         >
                           <FileDown className="w-3.5 h-3.5" />
                           <span>PDF</span>
@@ -997,8 +1010,8 @@ export function TechnicianInvoicesView({
       {/* Printable Technician Invoice Modal */}
       {previewInvoice && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-emerald-300 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 bg-[#D1FAE5] border-b border-emerald-300 flex items-center justify-between no-print">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between no-print">
               <h3 className="font-display text-base font-semibold text-slate-900">
                 {t('techInv.modalTitle', { no: previewInvoice.invoiceNumber })}
               </h3>

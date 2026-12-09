@@ -94,9 +94,9 @@ export function LoginScreen({
   }
 
   return (
-    <div className="min-h-screen bg-[#ECFDF5] grid grid-cols-1 lg:grid-cols-12">
+    <div className="min-h-screen bg-[#F8FAFC] grid grid-cols-1 lg:grid-cols-12">
       {/* Left architectural brand panel */}
-      <div className="lg:col-span-5 bg-[#064E3B] text-white p-8 lg:p-14 flex flex-col justify-between">
+      <div className="lg:col-span-5 bg-[#0F172A] text-white p-8 lg:p-14 flex flex-col justify-between">
         <div>
           <div className="relative flex flex-col items-center">
             <div className="lg:hidden self-end mb-2">
@@ -109,48 +109,48 @@ export function LoginScreen({
             <h1 className="font-display text-3xl lg:text-4xl font-semibold leading-tight tracking-tight text-balance">
               {t('login.heroTitle')}
             </h1>
-            <p className="text-emerald-100/90 text-base leading-relaxed">{t('login.heroDesc')}</p>
+            <p className="text-slate-300 text-base leading-relaxed">{t('login.heroDesc')}</p>
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-emerald-800 space-y-4">
+        <div className="mt-12 pt-8 border-t border-slate-800 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
             <div>
               <p className="font-medium text-white">{t('login.syncTitle')}</p>
-              <p className="text-emerald-200/80 mt-1 text-xs leading-relaxed">{t('login.syncDesc')}</p>
+              <p className="text-slate-400 mt-1 text-xs leading-relaxed">{t('login.syncDesc')}</p>
             </div>
             <div>
               <p className="font-medium text-white">{t('login.traceTitle')}</p>
-              <p className="text-emerald-200/80 mt-1 text-xs leading-relaxed">{t('login.traceDesc')}</p>
+              <p className="text-slate-400 mt-1 text-xs leading-relaxed">{t('login.traceDesc')}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Right authentication panel */}
-      <div className="lg:col-span-7 bg-[#ECFDF5] flex flex-col items-center justify-center p-6 sm:p-12 relative">
+      <div className="lg:col-span-7 bg-[#F8FAFC] flex flex-col items-center justify-center p-6 sm:p-12 relative">
         <div className="hidden lg:block absolute top-6 end-8">
           <LanguageSwitcher variant="light" />
         </div>
 
-        <div className="w-full max-w-md bg-[#D1FAE5] border border-emerald-300 rounded-xl p-8 shadow-xs">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 shadow-xs">
           {syncingWorkspace ? (
             <div className="py-12 text-center space-y-4">
-              <RefreshCw className="w-7 h-7 text-emerald-700 animate-spin mx-auto" />
+              <RefreshCw className="w-7 h-7 text-blue-600 animate-spin mx-auto" />
               <div className="space-y-1">
-                <p className="font-display text-base font-semibold text-emerald-950">
+                <p className="font-display text-base font-semibold text-slate-900">
                   {t('login.loadingWorkspace', { username: pendingSession?.username ?? '' })}
                 </p>
-                <p className="text-sm text-emerald-900/75">{t('login.loadingSub')}</p>
+                <p className="text-sm text-slate-500">{t('login.loadingSub')}</p>
               </div>
             </div>
           ) : (
             <div className="space-y-6">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-emerald-950">
+                <h2 className="font-display text-2xl font-semibold text-slate-900">
                   {t('login.accessTitle')}
                 </h2>
-                <p className="text-sm text-emerald-900/80 mt-1">{t('login.accessSub')}</p>
+                <p className="text-sm text-slate-500 mt-1">{t('login.accessSub')}</p>
               </div>
 
               {infoNotice && !error && !syncError && (
@@ -170,7 +170,7 @@ export function LoginScreen({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-username"
-                    className="block text-xs font-medium text-emerald-950"
+                    className="block text-xs font-medium text-slate-700"
                   >
                     {t('login.usernameLabel')}
                   </label>
@@ -182,14 +182,14 @@ export function LoginScreen({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={t('login.usernamePlaceholder')}
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-emerald-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label
                     htmlFor="login-password"
-                    className="block text-xs font-medium text-emerald-950"
+                    className="block text-xs font-medium text-slate-700"
                   >
                     {t('login.passwordLabel')}
                   </label>
@@ -202,7 +202,7 @@ export function LoginScreen({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={t('login.passwordPlaceholder')}
-                      className="w-full ps-3.5 pe-10 py-2.5 text-sm bg-white border border-emerald-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 font-mono"
+                      className="w-full ps-3.5 pe-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 font-mono"
                     />
                     <button
                       type="button"
@@ -218,7 +218,7 @@ export function LoginScreen({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                  className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
                 >
                   <Lock className="w-4 h-4" />
                   <span>{submitting ? t('login.verifying') : t('login.signIn')}</span>

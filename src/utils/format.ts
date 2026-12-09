@@ -163,3 +163,20 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export function getNextSequenceNumber(existingCodes: string[], prefix: string): number {
+  const upperPrefix = prefix.toUpperCase();
+  let maxNum = 0;
+  for (const raw of existingCodes) {
+    const code = String(raw ?? '').trim().toUpperCase();
+    if (!code.startsWith(upperPrefix)) continue;
+    const tail = code.slice(upperPrefix.length);
+    if (/^\d+$/.test(tail)) {
+      const n = parseInt(tail, 10);
+      if (Number.isFinite(n) && n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+  return Math.max(maxNum + 1, 1);
+}

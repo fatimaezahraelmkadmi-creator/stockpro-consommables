@@ -1,17 +1,13 @@
 import crypto from 'node:crypto';
+import { getStore } from '@netlify/blobs';
 
 export const config = {
   path: '/api/*',
 };
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_AUTH_BODY_BYTES = 64 * 1024;
+const MAX_WORKSPACE_BODY_BYTES = 4 * 1024 * 1024;
 const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
-
-// Cryptographic signing key (read from Netlify env var SESSION_SECRET, or ephemeral 32-byte fallback)
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
 
 // Pre-computed salted scrypt hashes for default account bootstrap (never plaintext)
 const DEFAULT_USERNAME = 'RAJA';
@@ -24,9 +20,21 @@ const DEFAULT_ACTION_PASSWORD_SALT = '4c7e2b9a6f1d803e5b2c9a4d7e1f8a3b';
 const DEFAULT_ACTION_PASSWORD_HASH =
   '29c35e2e4e1b3ecd9ebe0e46423f15ef1ef3165fff2b21b4190c45c2f316d61217132ca3d08ed861de7440b635f8e64739ce9bf19a06b7d218f7d8c1f6f9c0b1';
 
-// Stable cryptographic seed used to derive the Firestore workspace vault proof
+// Stable cryptographic seed used to derive workspace vault identifier
 const DEFAULT_VAULT_KEY_SEED =
   'b8759fa2efb2a7b0f41174bca0c34da3ef066ce53c8b7c79ef0c5d82cb498f45370d8def5063238248dbd71a84689ff94d77950db866a449a7ce93851fab1583';
+
+interface StoredPasswordHash {
+  salt: string;
+  hash: string;
+  updatedAt: string;
+}
+
+interface StoredWorkspaceEnvelope {
+  data: Record<string, unknown>;
+  version: number;
+  updatedAt: string;
+}
 
 interface SessionPayload {
   sub: string;
@@ -35,9 +43,105 @@ interface SessionPayload {
   jti: string;
 }
 
+// In-memory fallback for non-Netlify local test runs only
+const memoryBlobsFallback = new Map<string, unknown>();
 const revokedTokens = new Map<string, number>();
 const sessionLastActivity = new Map<string, number>();
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+let cachedSessionSecret: string | null = null;
+const ephemeralFallbackSecret = crypto.randomBytes(32).toString('hex');
+
+function isMissingBlobsEnvError(err: unknown): boolean {
+  if (err instanceof Error) {
+    if (err.name === 'MissingBlobsEnvironmentError') return true;
+    if (
+      err.message.includes('MissingBlobsEnvironmentError') ||
+      err.message.includes('environment has not been configured')
+    ) {
+      return true;
+    }
+  }
+  const msg = String(err);
+  return (
+    msg.includes('MissingBlobsEnvironmentError') ||
+    msg.includes('environment has not been configured')
+  );
+}
+
+async function readBlobJson<T>(storeName: string, key: string): Promise<T | null> {
+  try {
+    const store = getStore({ name: storeName, consistency: 'strong' });
+    const value = (await store.get(key, { type: 'json' })) as T | null;
+    return value ?? null;
+  } catch (err) {
+    if (isMissingBlobsEnvError(err)) {
+      return (memoryBlobsFallback.get(`${storeName}:${key}`) as T | undefined) ?? null;
+    }
+    throw err;
+  }
+}
+
+async function writeBlobJson(storeName: string, key: string, data: unknown): Promise<void> {
+  try {
+    const store = getStore({ name: storeName, consistency: 'strong' });
+    await store.setJSON(key, data);
+  } catch (err) {
+    if (isMissingBlobsEnvError(err)) {
+      memoryBlobsFallback.set(`${storeName}:${key}`, data);
+      return;
+    }
+    throw err;
+  }
+}
+
+async function getSessionSecret(): Promise<string> {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) {
+    return envSecret;
+  }
+  if (cachedSessionSecret) {
+    return cachedSessionSecret;
+  }
+  try {
+    const stored = await readBlobJson<{ secret?: string }>('stockpro-auth', 'session_secret_v1');
+    if (stored?.secret && /^[a-f0-9]{64}$/.test(stored.secret)) {
+      cachedSessionSecret = stored.secret;
+      return cachedSessionSecret;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    await writeBlobJson('stockpro-auth', 'session_secret_v1', {
+      secret: generated,
+      createdAt: new Date().toISOString(),
+    });
+    cachedSessionSecret = generated;
+    return cachedSessionSecret;
+  } catch {
+    return ephemeralFallbackSecret;
+  }
+}
+
+async function getStoredPasswordRecord(): Promise<StoredPasswordHash | null> {
+  try {
+    const parsed = await readBlobJson<Partial<StoredPasswordHash>>('stockpro-auth', 'admin_password_v1');
+    if (
+      parsed &&
+      typeof parsed.salt === 'string' &&
+      /^[a-f0-9]{32}$/.test(parsed.salt) &&
+      typeof parsed.hash === 'string' &&
+      /^[a-f0-9]{128}$/.test(parsed.hash)
+    ) {
+      return {
+        salt: parsed.salt,
+        hash: parsed.hash,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Fall back to env or bootstrap hash
+  }
+  return null;
+}
 
 function scryptHash(secret: string, salt: string): string {
   return crypto.scryptSync(secret, salt, 64).toString('hex');
@@ -54,7 +158,11 @@ function getExpectedUsername(): string {
   return (process.env.STOCK_ADMIN_USERNAME?.trim() || DEFAULT_USERNAME).toUpperCase();
 }
 
-function verifyPassword(candidate: string): boolean {
+async function verifyPassword(candidate: string): Promise<boolean> {
+  const customRecord = await getStoredPasswordRecord();
+  if (customRecord) {
+    return safeEqualHex(scryptHash(candidate, customRecord.salt), customRecord.hash);
+  }
   const envPass = process.env.STOCK_ADMIN_PASSWORD?.trim();
   if (envPass) {
     const salt = 'env_pw_salt_v1';
@@ -106,7 +214,10 @@ function pruneExpiredState(now: number): void {
   }
 }
 
-function signSessionToken(username: string, workspaceId: string): { token: string; expiresAt: number } {
+async function signSessionToken(
+  username: string,
+  workspaceId: string
+): Promise<{ token: string; expiresAt: number }> {
   const now = Date.now();
   pruneExpiredState(now);
   const expiresAt = now + 12 * 60 * 60 * 1000;
@@ -118,21 +229,24 @@ function signSessionToken(username: string, workspaceId: string): { token: strin
     jti,
   };
   sessionLastActivity.set(jti, now);
+  const secret = await getSessionSecret();
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return { token: `${encoded}.${sig}`, expiresAt };
 }
 
-function verifySessionToken(token: string): SessionPayload | null {
+async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   if (!token || revokedTokens.has(token)) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const secret = await getSessionSecret();
+  const expectedSig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   if (!safeEqualHex(sig, expectedSig)) return null;
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (!payload.sub || !payload.wid || typeof payload.exp !== 'number' || !payload.jti) return null;
+    if (!/^[a-z0-9_]{1,64}$/.test(payload.wid)) return null;
     const now = Date.now();
     if (now > payload.exp) {
       sessionLastActivity.delete(payload.jti);
@@ -188,13 +302,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-async function readJsonBody<T>(req: Request): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+async function readJsonBody<T>(
+  req: Request,
+  maxBytes = MAX_AUTH_BODY_BYTES
+): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
   const contentLength = Number(req.headers.get('content-length') || '0');
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     return { ok: false, response: jsonResponse({ error: 'Requête trop volumineuse.' }, 413) };
   }
   const raw = await req.text();
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
+  if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
     return { ok: false, response: jsonResponse({ error: 'Requête trop volumineuse.' }, 413) };
   }
   if (!raw.trim()) {
@@ -209,6 +326,52 @@ async function readJsonBody<T>(req: Request): Promise<{ ok: true; data: T } | { 
   } catch {
     return { ok: false, response: jsonResponse({ error: 'Corps JSON invalide.' }, 400) };
   }
+}
+
+function validateWorkspaceStorePayload(
+  candidate: unknown,
+  enforcedWorkspaceId: string
+): Record<string, unknown> | null {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return null;
+  }
+  const obj = candidate as Record<string, unknown>;
+  if (!obj.workspace || typeof obj.workspace !== 'object' || Array.isArray(obj.workspace)) {
+    return null;
+  }
+  const requiredArrays = [
+    'products',
+    'movements',
+    'supplierInvoices',
+    'technicianInvoices',
+    'technicians',
+    'suppliers',
+    'equipments',
+    'equipmentLoans',
+  ] as const;
+
+  for (const key of requiredArrays) {
+    if (!Array.isArray(obj[key])) {
+      return null;
+    }
+  }
+
+  const wsObj = obj.workspace as Record<string, unknown>;
+  return {
+    workspace: {
+      ...wsObj,
+      id: enforcedWorkspaceId,
+      workspaceId: enforcedWorkspaceId,
+    },
+    products: obj.products,
+    movements: obj.movements,
+    supplierInvoices: obj.supplierInvoices,
+    technicianInvoices: obj.technicianInvoices,
+    technicians: obj.technicians,
+    suppliers: obj.suppliers,
+    equipments: obj.equipments,
+    equipmentLoans: obj.equipmentLoans,
+  };
 }
 
 function normalizeRoute(urlStr: string): string {
@@ -250,13 +413,13 @@ export default async (req: Request): Promise<Response> => {
     }
 
     const expectedUser = getExpectedUsername();
-    if (username !== expectedUser || !verifyPassword(password)) {
+    if (username !== expectedUser || !(await verifyPassword(password))) {
       return jsonResponse({ error: 'Identifiant ou mot de passe incorrect.' }, 401);
     }
 
     const workspaceId = getWorkspaceId(expectedUser);
     const vaultProof = computeVaultProof(workspaceId);
-    const { token, expiresAt } = signSessionToken(expectedUser, workspaceId);
+    const { token, expiresAt } = await signSessionToken(expectedUser, workspaceId);
 
     return jsonResponse({
       token,
@@ -268,7 +431,7 @@ export default async (req: Request): Promise<Response> => {
   }
 
   if (method === 'GET' && route === '/auth/session') {
-    const payload = verifySessionToken(getBearerToken(req));
+    const payload = await verifySessionToken(getBearerToken(req));
     if (!payload) {
       return jsonResponse({ authenticated: false }, 401);
     }
@@ -282,7 +445,7 @@ export default async (req: Request): Promise<Response> => {
   }
 
   if (method === 'POST' && route === '/auth/ping') {
-    const payload = verifySessionToken(getBearerToken(req));
+    const payload = await verifySessionToken(getBearerToken(req));
     if (!payload) {
       return jsonResponse({ ok: false, expired: true }, 401);
     }
@@ -295,7 +458,7 @@ export default async (req: Request): Promise<Response> => {
       return jsonResponse({ error: 'Trop de tentatives. Veuillez patienter une minute.' }, 429);
     }
 
-    const payload = verifySessionToken(getBearerToken(req));
+    const payload = await verifySessionToken(getBearerToken(req));
     if (!payload) {
       return jsonResponse({ error: 'Session expirée. Veuillez vous reconnecter.' }, 401);
     }
@@ -321,7 +484,7 @@ export default async (req: Request): Promise<Response> => {
       return jsonResponse({ error: 'Trop de tentatives. Veuillez patienter une minute.' }, 429);
     }
 
-    const payload = verifySessionToken(getBearerToken(req));
+    const payload = await verifySessionToken(getBearerToken(req));
     if (!payload) {
       return jsonResponse({ error: 'Session expirée. Veuillez vous reconnecter.' }, 401);
     }
@@ -331,29 +494,122 @@ export default async (req: Request): Promise<Response> => {
 
     const currentPassword =
       typeof parsed.data.currentPassword === 'string' ? parsed.data.currentPassword.trim() : '';
-    if (!currentPassword || !verifyPassword(currentPassword)) {
+    const newPassword =
+      typeof parsed.data.newPassword === 'string' ? parsed.data.newPassword.trim() : '';
+
+    if (!currentPassword || currentPassword.length > 128) {
+      return jsonResponse({ error: 'Veuillez saisir votre ancien mot de passe.' }, 400);
+    }
+    if (!(await verifyPassword(currentPassword))) {
       return jsonResponse({ error: 'L’ancien mot de passe est incorrect.' }, 403);
     }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return jsonResponse(
+        { error: 'Le nouveau mot de passe doit contenir entre 6 et 128 caractères.' },
+        400
+      );
+    }
+    if (newPassword === currentPassword) {
+      return jsonResponse(
+        { error: 'Le nouveau mot de passe doit être différent de l’ancien.' },
+        400
+      );
+    }
 
-    return jsonResponse(
-      {
-        error:
-          'Sur Netlify, modifiez le mot de passe dans Site configuration → Environment variables (variable STOCK_ADMIN_PASSWORD), puis redéployez le site.',
-      },
-      400
-    );
+    const nextSalt = crypto.randomBytes(16).toString('hex');
+    const nextRecord: StoredPasswordHash = {
+      salt: nextSalt,
+      hash: scryptHash(newPassword, nextSalt),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await writeBlobJson('stockpro-auth', 'admin_password_v1', nextRecord);
+      return jsonResponse({ ok: true, updatedAt: nextRecord.updatedAt });
+    } catch {
+      return jsonResponse({ error: 'Impossible d’enregistrer le nouveau mot de passe.' }, 500);
+    }
   }
 
   if (method === 'POST' && route === '/auth/logout') {
     const token = getBearerToken(req);
     if (token) {
-      const payload = verifySessionToken(token);
+      const payload = await verifySessionToken(token);
       if (payload?.jti) {
         sessionLastActivity.delete(payload.jti);
       }
       revokedTokens.set(token, payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000);
     }
     return jsonResponse({ ok: true });
+  }
+
+  // Cloud-synced workspace storage strictly scoped to the authenticated user's workspaceId
+  if (method === 'GET' && route === '/workspace') {
+    const payload = await verifySessionToken(getBearerToken(req));
+    if (!payload) {
+      return jsonResponse({ error: 'Session expirée. Veuillez vous reconnecter.' }, 401);
+    }
+
+    try {
+      const stored = await readBlobJson<StoredWorkspaceEnvelope>(
+        'stockpro-data',
+        `workspace:${payload.wid}`
+      );
+      if (!stored || !stored.data) {
+        return jsonResponse({ exists: false, data: null, version: 0 });
+      }
+      return jsonResponse({
+        exists: true,
+        data: stored.data,
+        version: typeof stored.version === 'number' ? stored.version : 1,
+        updatedAt: stored.updatedAt ?? null,
+      });
+    } catch {
+      return jsonResponse(
+        { error: 'Impossible de charger les données synchronisées depuis le serveur.' },
+        500
+      );
+    }
+  }
+
+  if (method === 'PUT' && route === '/workspace') {
+    const payload = await verifySessionToken(getBearerToken(req));
+    if (!payload) {
+      return jsonResponse({ error: 'Session expirée. Veuillez vous reconnecter.' }, 401);
+    }
+
+    const parsed = await readJsonBody<{ data?: unknown }>(req, MAX_WORKSPACE_BODY_BYTES);
+    if (!parsed.ok) return parsed.response;
+
+    const validated = validateWorkspaceStorePayload(parsed.data.data, payload.wid);
+    if (!validated) {
+      return jsonResponse({ error: 'Structure de données de l’espace invalide.' }, 400);
+    }
+
+    try {
+      const existing = await readBlobJson<StoredWorkspaceEnvelope>(
+        'stockpro-data',
+        `workspace:${payload.wid}`
+      ).catch(() => null);
+      const prevVersion =
+        existing && typeof existing.version === 'number' && Number.isFinite(existing.version)
+          ? existing.version
+          : 0;
+      const version = Math.max(Date.now(), prevVersion + 1);
+      const updatedAt = new Date().toISOString();
+      const envelope: StoredWorkspaceEnvelope = {
+        data: validated,
+        version,
+        updatedAt,
+      };
+      await writeBlobJson('stockpro-data', `workspace:${payload.wid}`, envelope);
+      return jsonResponse({ ok: true, version, updatedAt });
+    } catch {
+      return jsonResponse(
+        { error: 'Impossible d’enregistrer les données sur le serveur.' },
+        500
+      );
+    }
   }
 
   return jsonResponse({ error: 'Route API introuvable.' }, 404);

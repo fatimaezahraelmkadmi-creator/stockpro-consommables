@@ -13,11 +13,35 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-// Cryptographic signing key (read from env or ephemeral 32-byte key in memory)
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+const WORKSPACE_DATA_DIR = path.resolve(__dirname, '.stockpro-data');
+
+function loadOrCreateSessionSecret(): string {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) {
+    return envSecret;
+  }
+  const secretPath = path.resolve(WORKSPACE_DATA_DIR, '.session-secret');
+  if (secretPath.startsWith(WORKSPACE_DATA_DIR + path.sep)) {
+    try {
+      if (fs.existsSync(secretPath)) {
+        const stored = fs.readFileSync(secretPath, 'utf8').trim();
+        if (/^[a-f0-9]{64}$/.test(stored)) {
+          return stored;
+        }
+      }
+      const generated = crypto.randomBytes(32).toString('hex');
+      fs.mkdirSync(WORKSPACE_DATA_DIR, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(secretPath, generated, { encoding: 'utf8', mode: 0o600 });
+      return generated;
+    } catch {
+      // Fall back to ephemeral secret if filesystem is read-only
+    }
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+// Cryptographic signing key (persisted locally so restarts do not drop active sessions)
+const SESSION_SECRET = loadOrCreateSessionSecret();
 
 // Pre-computed salted scrypt hashes for default account bootstrap (never plaintext)
 const DEFAULT_USERNAME = 'RAJA';
@@ -221,7 +245,7 @@ function checkRateLimit(ip: string): boolean {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '64kb' }));
+  app.use('/api/auth', express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -388,6 +412,145 @@ async function startServer() {
       revokedTokens.set(token, payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000);
     }
     res.json({ ok: true });
+  });
+
+  // Server-persisted workspace storage linked strictly to the verified account token
+
+  function getSafeWorkspaceFilePath(workspaceId: string): string | null {
+    if (!/^[a-z0-9_]{1,64}$/.test(workspaceId)) return null;
+    const resolved = path.resolve(WORKSPACE_DATA_DIR, `${workspaceId}.json`);
+    if (!resolved.startsWith(WORKSPACE_DATA_DIR + path.sep)) return null;
+    return resolved;
+  }
+
+  function validateWorkspacePayload(
+    candidate: unknown,
+    enforcedWorkspaceId: string
+  ): Record<string, unknown> | null {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
+    const obj = candidate as Record<string, unknown>;
+    if (!obj.workspace || typeof obj.workspace !== 'object' || Array.isArray(obj.workspace)) {
+      return null;
+    }
+    const requiredArrays = [
+      'products',
+      'movements',
+      'supplierInvoices',
+      'technicianInvoices',
+      'technicians',
+      'suppliers',
+      'equipments',
+      'equipmentLoans',
+    ] as const;
+    for (const key of requiredArrays) {
+      if (!Array.isArray(obj[key])) return null;
+    }
+    const wsObj = obj.workspace as Record<string, unknown>;
+    return {
+      workspace: {
+        ...wsObj,
+        id: enforcedWorkspaceId,
+        workspaceId: enforcedWorkspaceId,
+      },
+      products: obj.products,
+      movements: obj.movements,
+      supplierInvoices: obj.supplierInvoices,
+      technicianInvoices: obj.technicianInvoices,
+      technicians: obj.technicians,
+      suppliers: obj.suppliers,
+      equipments: obj.equipments,
+      equipmentLoans: obj.equipmentLoans,
+    };
+  }
+
+  app.get('/api/workspace', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+      return;
+    }
+
+    const filePath = getSafeWorkspaceFilePath(payload.wid);
+    if (!filePath) {
+      res.status(400).json({ error: 'Identifiant d’espace invalide.' });
+      return;
+    }
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        res.json({ exists: false, data: null, version: 0 });
+        return;
+      }
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as {
+        data?: Record<string, unknown>;
+        version?: number;
+        updatedAt?: string;
+      };
+      if (!parsed?.data) {
+        res.json({ exists: false, data: null, version: 0 });
+        return;
+      }
+      res.json({
+        exists: true,
+        data: parsed.data,
+        version: typeof parsed.version === 'number' ? parsed.version : 1,
+        updatedAt: parsed.updatedAt ?? null,
+      });
+    } catch {
+      res.status(500).json({ error: 'Impossible de charger les données de votre compte.' });
+    }
+  });
+
+  app.put('/api/workspace', express.json({ limit: '4mb' }), (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const payload = verifySessionToken(token);
+    if (!payload) {
+      res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+      return;
+    }
+
+    const filePath = getSafeWorkspaceFilePath(payload.wid);
+    if (!filePath) {
+      res.status(400).json({ error: 'Identifiant d’espace invalide.' });
+      return;
+    }
+
+    const body = req.body as { data?: unknown };
+    const validated = validateWorkspacePayload(body?.data, payload.wid);
+    if (!validated) {
+      res.status(400).json({ error: 'Structure de données de l’espace invalide.' });
+      return;
+    }
+
+    let prevVersion = 0;
+    try {
+      if (fs.existsSync(filePath)) {
+        const existing = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { version?: number };
+        if (typeof existing?.version === 'number' && Number.isFinite(existing.version)) {
+          prevVersion = existing.version;
+        }
+      }
+    } catch {
+      prevVersion = 0;
+    }
+
+    const version = Math.max(Date.now(), prevVersion + 1);
+    const updatedAt = new Date().toISOString();
+    const envelope = { data: validated, version, updatedAt };
+
+    try {
+      fs.mkdirSync(WORKSPACE_DATA_DIR, { recursive: true, mode: 0o700 });
+      const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(envelope), { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmpPath, filePath);
+      res.json({ ok: true, version, updatedAt });
+    } catch {
+      res.status(500).json({ error: 'Impossible d’enregistrer les données sur le serveur.' });
+    }
   });
 
   app.use('/api', (_req, res) => {

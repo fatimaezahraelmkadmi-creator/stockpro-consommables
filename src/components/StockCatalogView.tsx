@@ -24,7 +24,13 @@ import {
   type Product,
   type Supplier,
 } from '../types';
-import { downloadCsv, formatMoney, formatPackBreakdown, formatQty } from '../utils/format';
+import {
+  downloadCsv,
+  formatMoney,
+  formatPackBreakdown,
+  formatQty,
+  getNextSequenceNumber,
+} from '../utils/format';
 import { useActionGuard } from './ActionGuardContext';
 
 interface StockCatalogViewProps {
@@ -103,9 +109,13 @@ export function StockCatalogView({
 
   function openCreate() {
     setEditingProduct(null);
+    const nextSkuSeq = getNextSequenceNumber(
+      products.map((p) => p.sku),
+      'CONS-'
+    );
     setForm({
       ...EMPTY_FORM,
-      sku: `CONS-${String(products.length + 1).padStart(3, '0')}`,
+      sku: `CONS-${String(nextSkuSeq).padStart(3, '0')}`,
     });
     setUnitsPerPackText('1');
     setConvertedStock(false);
@@ -147,8 +157,8 @@ export function StockCatalogView({
         unitsPerPack: size,
         currentStock: Math.round(prev.currentStock * size * 100) / 100,
         minThreshold: Math.round(prev.minThreshold * size * 100) / 100,
-        purchasePrice: Math.round((prev.purchasePrice / size) * 100) / 100,
-        sellingPrice: Math.round((prev.sellingPrice / size) * 100) / 100,
+        purchasePrice: Math.round((prev.purchasePrice / size) * 10000) / 10000,
+        sellingPrice: Math.round((prev.sellingPrice / size) * 10000) / 10000,
       };
     });
     setConvertedStock(true);
@@ -163,9 +173,13 @@ export function StockCatalogView({
     setSaving(true);
     setFormError(null);
     try {
+      const nextSkuSeq = getNextSequenceNumber(
+        products.map((p) => p.sku),
+        'CONS-'
+      );
       const payload: ProductInput = {
         ...form,
-        sku: form.sku.trim() || `CONS-${String(products.length + 1).padStart(3, '0')}`,
+        sku: form.sku.trim() || `CONS-${String(nextSkuSeq).padStart(3, '0')}`,
         currentStock: Number.isFinite(form.currentStock) ? Math.max(0, form.currentStock) : 0,
         minThreshold: Number.isFinite(form.minThreshold) ? Math.max(0, form.minThreshold) : 0,
         purchasePrice: Number.isFinite(form.purchasePrice) ? Math.max(0, form.purchasePrice) : 0,
@@ -247,23 +261,23 @@ export function StockCatalogView({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <Search className="w-4 h-4 text-emerald-700/70 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('stock.searchPlaceholder')}
-              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
             />
           </div>
 
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-blue-600"
           >
             <option value="ALL">{t('common.allCategories')}</option>
             {categories.map((c) => (
@@ -273,7 +287,7 @@ export function StockCatalogView({
             ))}
           </select>
 
-          <div className="flex items-center gap-1 p-1 bg-emerald-200/70 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {(
               [
                 ['ALL', t('stock.filterAll', { n: products.length })],
@@ -288,8 +302,8 @@ export function StockCatalogView({
                 onClick={() => setStatusFilter(val)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   statusFilter === val
-                    ? 'bg-white text-emerald-950 shadow-xs'
-                    : 'text-emerald-900 hover:text-emerald-950'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {label}
@@ -303,7 +317,7 @@ export function StockCatalogView({
             type="button"
             onClick={handleExportCsv}
             disabled={filtered.length === 0}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-950 bg-white border border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{t('common.exportCsv')}</span>
@@ -311,7 +325,7 @@ export function StockCatalogView({
           <button
             type="button"
             onClick={openCreate}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap"
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>{t('stock.newConsumable')}</span>
@@ -320,17 +334,17 @@ export function StockCatalogView({
       </div>
 
       {/* Data table */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center space-y-3">
-            <p className="text-sm font-medium text-emerald-950">{t('stock.noProductFound')}</p>
-            <p className="text-xs text-emerald-900/75">
+            <p className="text-sm font-medium text-slate-900">{t('stock.noProductFound')}</p>
+            <p className="text-xs text-slate-500">
               {t('stock.noProductSub')}
             </p>
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
             >
               <Plus className="w-4 h-4" />
               <span>{t('stock.addConsumable')}</span>
@@ -340,7 +354,7 @@ export function StockCatalogView({
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
-                <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="py-3 px-4 text-start">{t('stock.colRefArticle')}</th>
                   <th className="py-3 px-4 text-start">{t('stock.colStockStatus')}</th>
                   <th className="py-3 px-4 text-end">{t('stock.colCurrentStock')}</th>
@@ -350,7 +364,7 @@ export function StockCatalogView({
                   <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-200/90 text-sm">
+              <tbody className="divide-y divide-slate-100 text-sm">
                 {filtered.map((p) => {
                   const isOut = p.currentStock === 0;
                   const isLow = !isOut && p.currentStock <= p.minThreshold;
@@ -362,17 +376,17 @@ export function StockCatalogView({
                     lang
                   );
                   return (
-                    <tr key={p.id} className="hover:bg-emerald-200/40 transition-colors">
+                    <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3 px-4">
-                        <p className="font-medium text-emerald-950">{p.name}</p>
-                        <p className="text-xs text-emerald-900/75 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <p className="font-medium text-slate-900">{p.name}</p>
+                        <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono">{p.sku}</span>
                           <span>·</span>
                           <span>{tCat(p.category)}</span>
                           {packSize > 1 && (
                             <>
                               <span>·</span>
-                              <span className="font-mono text-emerald-900 font-medium">
+                              <span className="font-mono text-slate-700 font-medium">
                                 {t('pack.perPackShort', {
                                   pack: tUnit(p.packUnit || 'Boîte'),
                                   n: packSize,
@@ -407,33 +421,33 @@ export function StockCatalogView({
                             {t('stock.statusLow')}
                           </span>
                         ) : (
-                          <span className="text-xs font-semibold text-emerald-800">{t('stock.statusOk')}</span>
+                          <span className="text-xs font-semibold text-emerald-700">{t('stock.statusOk')}</span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-end whitespace-nowrap font-mono font-semibold tabular-nums">
                         <div>
                           <span
                             className={
-                              isOut ? 'text-red-700' : isLow ? 'text-amber-700' : 'text-emerald-950'
+                              isOut ? 'text-red-700' : isLow ? 'text-amber-700' : 'text-slate-900'
                             }
                           >
                             {formatQty(p.currentStock, lang)}
                           </span>{' '}
-                          <span className="text-xs font-normal text-emerald-900/75">{tUnit(p.unit)}</span>
+                          <span className="text-xs font-normal text-slate-500">{tUnit(p.unit)}</span>
                         </div>
                         {packBreakdown && (
-                          <div className="text-[11px] font-normal text-emerald-900 mt-0.5">
+                          <div className="text-[11px] font-normal text-blue-600 mt-0.5">
                             {packBreakdown}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-emerald-900/80 tabular-nums">
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-slate-600 tabular-nums">
                         {formatQty(p.minThreshold, lang)} {tUnit(p.unit)}
                       </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-emerald-900 tabular-nums">
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-slate-700 tabular-nums">
                         {formatMoney(p.purchasePrice, currency, lang)}
                       </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-emerald-950 tabular-nums">
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-mono text-xs text-slate-900 tabular-nums">
                         {formatMoney(p.sellingPrice, currency, lang)}
                       </td>
                       <td className="py-3 px-4 text-end whitespace-nowrap">
@@ -442,7 +456,7 @@ export function StockCatalogView({
                             type="button"
                             onClick={() => onQuickRestock(p.id)}
                             title={t('stock.quickMoveTitle')}
-                            className="p-1.5 text-emerald-900/70 hover:text-emerald-950 hover:bg-white rounded-md transition-colors"
+                            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
                           >
                             <Zap className="w-4 h-4" />
                           </button>
@@ -450,7 +464,7 @@ export function StockCatalogView({
                             type="button"
                             onClick={() => requestEditProduct(p)}
                             title={t('common.edit')}
-                            className="p-1.5 text-emerald-900/70 hover:text-emerald-950 hover:bg-white rounded-md transition-colors"
+                            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -458,7 +472,7 @@ export function StockCatalogView({
                             type="button"
                             onClick={() => requestDeleteProduct(p)}
                             title={t('common.delete')}
-                            className="p-1.5 text-emerald-900/60 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors"
+                            className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -476,15 +490,15 @@ export function StockCatalogView({
       {/* Add / Edit Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-emerald-300/80 flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-emerald-950">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-display text-base font-semibold text-slate-900">
                 {editingProduct ? t('stock.modalEditTitle') : t('stock.modalCreateTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 text-emerald-900/70 hover:text-emerald-950 rounded"
+                className="p-1 text-slate-500 hover:text-slate-900 rounded"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -499,18 +513,18 @@ export function StockCatalogView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">{t('stock.fieldSku')}</label>
+                  <label className="block text-xs font-medium text-slate-900">{t('stock.fieldSku')}</label>
                   <input
                     type="text"
                     required
                     maxLength={FIELD_LIMITS.sku}
                     value={form.sku}
                     onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">{t('stock.fieldName')}</label>
+                  <label className="block text-xs font-medium text-slate-900">{t('stock.fieldName')}</label>
                   <input
                     type="text"
                     required
@@ -518,18 +532,18 @@ export function StockCatalogView({
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     placeholder={t('stock.fieldNamePlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">{t('stock.fieldCategory')}</label>
+                  <label className="block text-xs font-medium text-slate-900">{t('stock.fieldCategory')}</label>
                   <select
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   >
                     {categories.map((c) => (
                       <option key={c} value={c}>
@@ -539,11 +553,11 @@ export function StockCatalogView({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">{t('stock.fieldUnit')}</label>
+                  <label className="block text-xs font-medium text-slate-900">{t('stock.fieldUnit')}</label>
                   <select
                     value={form.unit}
                     onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   >
                     {Array.from(new Set([...DEFAULT_UNITS, ...(form.unit ? [form.unit] : [])])).map((u) => (
                       <option key={u} value={u}>
@@ -555,11 +569,11 @@ export function StockCatalogView({
               </div>
 
               {/* Box-to-unit packaging settings */}
-              <div className="p-3.5 rounded-lg bg-emerald-50/90 border border-emerald-300 space-y-2.5">
-                <p className="text-xs font-semibold text-emerald-950">{t('pack.sectionTitle')}</p>
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="text-xs font-semibold text-slate-900">{t('pack.sectionTitle')}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-emerald-950">
+                    <label className="block text-xs font-medium text-slate-900">
                       {t('pack.unitsPerPack')}
                     </label>
                     <input
@@ -581,11 +595,11 @@ export function StockCatalogView({
                         }
                       }}
                       placeholder="1"
-                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600 tabular-nums"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-emerald-950">
+                    <label className="block text-xs font-medium text-slate-900">
                       {t('pack.packUnit')}
                     </label>
                     <input
@@ -594,7 +608,7 @@ export function StockCatalogView({
                       maxLength={24}
                       value={form.packUnit ?? 'Boîte'}
                       onChange={(e) => setForm({ ...form, packUnit: e.target.value })}
-                      className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                     />
                     <datalist id="pack-unit-presets">
                       {PACK_UNIT_PRESETS.map((preset) => (
@@ -603,14 +617,14 @@ export function StockCatalogView({
                     </datalist>
                   </div>
                 </div>
-                <p className="text-[11px] text-emerald-900/75 leading-relaxed">{t('pack.hint')}</p>
+                <p className="text-[11px] text-slate-500 leading-relaxed">{t('pack.hint')}</p>
                 {!convertedStock &&
                   parsedUnitsPerPack > 1 &&
                   form.currentStock > 0 && (
                     <button
                       type="button"
                       onClick={handleConvertStockToUnits}
-                      className="w-full py-2 px-3 text-xs font-semibold text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors"
+                      className="w-full py-2 px-3 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
                     >
                       {t('pack.convertBtn', {
                         cur: formatQty(form.currentStock, lang),
@@ -629,7 +643,7 @@ export function StockCatalogView({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">
+                  <label className="block text-xs font-medium text-slate-900">
                     {editingProduct ? t('stock.fieldCurrentStock') : t('stock.fieldInitialStock')}
                   </label>
                   <input
@@ -639,11 +653,11 @@ export function StockCatalogView({
                     required
                     value={form.currentStock}
                     onChange={(e) => setForm({ ...form, currentStock: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">{t('stock.fieldThreshold')}</label>
+                  <label className="block text-xs font-medium text-slate-900">{t('stock.fieldThreshold')}</label>
                   <input
                     type="number"
                     min="0"
@@ -651,42 +665,42 @@ export function StockCatalogView({
                     required
                     value={form.minThreshold}
                     onChange={(e) => setForm({ ...form, minThreshold: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">
+                  <label className="block text-xs font-medium text-slate-900">
                     {t('stock.fieldPurchasePrice', { currency })}
                   </label>
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any"
                     required
                     value={form.purchasePrice}
                     onChange={(e) => setForm({ ...form, purchasePrice: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">
+                  <label className="block text-xs font-medium text-slate-900">
                     {t('stock.fieldTechPrice', { currency })}
                   </label>
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any"
                     required
                     value={form.sellingPrice}
                     onChange={(e) => setForm({ ...form, sellingPrice: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">
+                  <label className="block text-xs font-medium text-slate-900">
                     {t('stock.fieldSupplier')}
                   </label>
                   <input
@@ -696,7 +710,7 @@ export function StockCatalogView({
                     value={form.supplierName}
                     onChange={(e) => setForm({ ...form, supplierName: e.target.value })}
                     placeholder={t('quick.supplierPlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <datalist id="catalog-supplier-list">
                     {suppliers.map((s) => (
@@ -705,7 +719,7 @@ export function StockCatalogView({
                   </datalist>
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-emerald-950">
+                  <label className="block text-xs font-medium text-slate-900">
                     {t('stock.fieldLocation')}
                   </label>
                   <input
@@ -714,23 +728,23 @@ export function StockCatalogView({
                     value={form.location}
                     onChange={(e) => setForm({ ...form, location: e.target.value })}
                     placeholder={t('stock.fieldLocationPlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-emerald-300/80 flex items-center justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-60 rounded-lg"
+                  className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
                 >
                   {saving
                     ? t('common.saving')

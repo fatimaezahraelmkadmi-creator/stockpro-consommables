@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const APP_LOGO_SRC =
-  '/assets/aistudio/stockpro-logo-blended.png';
+  '/assets/aistudio/stockpro-logo-toyota-blended.png';
 
 interface ToyotaBrandMarkProps {
   size?: 'sm' | 'lg';

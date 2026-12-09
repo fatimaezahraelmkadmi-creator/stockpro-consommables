@@ -47,16 +47,16 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#D1FAE5] border border-emerald-300 rounded-xl p-6 space-y-4">
-            <h1 className="text-lg font-semibold text-emerald-950">
+        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-4 shadow-xs">
+            <h1 className="text-lg font-semibold text-slate-900">
               {translate(lang, 'error.title')}
             </h1>
-            <p className="text-sm text-emerald-900/85 leading-relaxed">{friendly}</p>
+            <p className="text-sm text-slate-600 leading-relaxed">{friendly}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 text-sm font-semibold text-white bg-[#064E3B] rounded-lg hover:bg-emerald-900 transition-colors"
+              className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
             >
               {translate(lang, 'error.reload')}
             </button>

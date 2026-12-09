@@ -85,10 +85,10 @@ export function DashboardView({
       <div className="space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 bg-[#D1FAE5] border border-emerald-300 rounded-xl animate-pulse" />
+            <div key={i} className="h-28 bg-white border border-slate-200 rounded-xl animate-pulse" />
           ))}
         </div>
-        <div className="h-72 bg-[#D1FAE5] border border-emerald-300 rounded-xl animate-pulse" />
+        <div className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse" />
       </div>
     );
   }
@@ -97,18 +97,18 @@ export function DashboardView({
     <div className="space-y-6">
       {/* Empty workspace prompt */}
       {products.length === 0 && (
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="font-display text-lg font-semibold text-emerald-950">
+            <h2 className="font-display text-lg font-semibold text-slate-900">
               {t('dash.emptyTitle')}
             </h2>
-            <p className="text-sm text-emerald-900/80">{t('dash.emptyDesc')}</p>
+            <p className="text-sm text-slate-600">{t('dash.emptyDesc')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('supplier-invoices')}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
             >
               <FilePlus2 className="w-4 h-4" />
               <span>{t('dash.newPurchaseInvoice')}</span>
@@ -116,7 +116,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('stock')}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
             >
               <PackagePlus className="w-4 h-4" />
               <span>{t('dash.addProduct')}</span>
@@ -127,18 +127,18 @@ export function DashboardView({
 
       {/* 4-column KPI strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('dash.kpiStockValue')}</p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-emerald-950 tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('dash.kpiStockValue')}</p>
+          <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatMoney(totalStockValue, currency, lang)}
           </p>
-          <p className="mt-2 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-2 text-xs text-slate-500 tabular-nums">
             {t('dash.kpiRefsTracked', { n: products.length })}
           </p>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('dash.kpiLowAlerts')}</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('dash.kpiLowAlerts')}</p>
           <div className="mt-2 flex items-baseline gap-2.5">
             <p
               className={`font-mono text-2xl font-semibold tabular-nums ${
@@ -147,7 +147,7 @@ export function DashboardView({
             >
               {lowStockProducts.length}
             </p>
-            <span className="text-xs font-medium text-emerald-900/80">
+            <span className="text-xs font-medium text-slate-600">
               {outOfStockCount > 0
                 ? t('dash.kpiOutOfStock', { n: outOfStockCount })
                 : lowStockProducts.length > 0
@@ -158,32 +158,32 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('stock')}
-            className="mt-2 text-xs font-medium text-emerald-900 underline underline-offset-2 hover:text-emerald-950 transition-colors"
+            className="mt-2 text-xs font-medium text-blue-600 underline underline-offset-2 hover:text-slate-900 transition-colors"
           >
             {t('dash.viewCatalog')}
           </button>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">
             {t('dash.kpiSupplierPurchases', { month: monthLabel })}
           </p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-emerald-950 tabular-nums">
+          <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatMoney(monthPurchases, currency, lang)}
           </p>
-          <p className="mt-2 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-2 text-xs text-slate-500 tabular-nums">
             {t('dash.kpiRecordedInvoices', { n: monthPurchasesCount })}
           </p>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">
             {t('dash.kpiTechBilling', { month: monthLabel })}
           </p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-emerald-950 tabular-nums">
+          <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatMoney(monthTechBilling, currency, lang)}
           </p>
-          <p className="mt-2 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-2 text-xs text-slate-500 tabular-nums">
             {t('dash.kpiIssuedInvoices', { n: monthTechCount })}
           </p>
         </div>
@@ -192,19 +192,19 @@ export function DashboardView({
       {/* Main 2-column operational grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Low stock alerts panel */}
-        <section className="xl:col-span-6 bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-emerald-300/80 flex items-center justify-between gap-3 flex-wrap">
+        <section className="xl:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
             <div>
-              <h2 className="font-display text-base font-semibold text-emerald-950">
+              <h2 className="font-display text-base font-semibold text-slate-900">
                 {t('dash.alertsPanelTitle')}
               </h2>
-              <p className="text-xs text-emerald-900/75 mt-0.5">{t('dash.alertsPanelSub')}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{t('dash.alertsPanelSub')}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigate('supplier-invoices')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 <span>{t('dash.purchaseInvoiceBtn')}</span>
@@ -214,18 +214,18 @@ export function DashboardView({
 
           {lowStockProducts.length === 0 ? (
             <div className="p-8 text-center">
-              <p className="text-sm font-medium text-emerald-950">{t('dash.noLowStockTitle')}</p>
-              <p className="text-xs text-emerald-900/75 mt-1">{t('dash.noLowStockSub')}</p>
+              <p className="text-sm font-medium text-slate-900">{t('dash.noLowStockTitle')}</p>
+              <p className="text-xs text-slate-500 mt-1">{t('dash.noLowStockSub')}</p>
             </div>
           ) : (
-            <div className="divide-y divide-emerald-200/90">
+            <div className="divide-y divide-slate-100">
               {lowStockProducts.map((p) => {
                 const isRupture = p.currentStock === 0;
                 const deficit = Math.max(0, p.minThreshold - p.currentStock);
                 return (
                   <div
                     key={p.id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-emerald-200/40 transition-colors flex-wrap sm:flex-nowrap"
+                    className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors flex-wrap sm:flex-nowrap"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -234,9 +234,9 @@ export function DashboardView({
                             isRupture ? 'text-red-600' : 'text-amber-700'
                           }`}
                         />
-                        <p className="text-sm font-medium text-emerald-950 truncate">{p.name}</p>
+                        <p className="text-sm font-medium text-slate-900 truncate">{p.name}</p>
                       </div>
-                      <p className="text-xs text-emerald-900/75 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
                         <span className="font-mono">{p.sku}</span>
                         <span>·</span>
                         <span>{tCat(p.category)}</span>
@@ -259,7 +259,7 @@ export function DashboardView({
                           {formatQty(p.currentStock, lang)} / {formatQty(p.minThreshold, lang)}{' '}
                           {tUnit(p.unit)}
                         </p>
-                        <p className="text-xs text-emerald-900/75 tabular-nums">
+                        <p className="text-xs text-slate-500 tabular-nums">
                           {isRupture
                             ? t('dash.totalStockout')
                             : deficit > 0
@@ -270,7 +270,7 @@ export function DashboardView({
                       <button
                         type="button"
                         onClick={() => onQuickRestock(p.id)}
-                        className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
                       >
                         {t('dash.stockEntryBtn')}
                       </button>
@@ -283,19 +283,19 @@ export function DashboardView({
         </section>
 
         {/* Recent movements panel */}
-        <section className="xl:col-span-6 bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-emerald-300/80 flex items-center justify-between gap-4">
+        <section className="xl:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-base font-semibold text-emerald-950">
+              <h2 className="font-display text-base font-semibold text-slate-900">
                 {t('dash.recentMovementsTitle')}
               </h2>
-              <p className="text-xs text-emerald-900/75 mt-0.5">{t('dash.recentMovementsSub')}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{t('dash.recentMovementsSub')}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigate('quick-move')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>{t('nav.quickMove')}</span>
@@ -303,7 +303,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('history')}
-                className="px-2.5 py-1.5 text-xs font-medium text-emerald-900 hover:text-emerald-950 transition-colors whitespace-nowrap"
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap"
               >
                 {t('dash.viewAll')}
               </button>
@@ -312,33 +312,33 @@ export function DashboardView({
 
           {recentMovements.length === 0 ? (
             <div className="p-8 text-center">
-              <p className="text-sm font-medium text-emerald-950">{t('dash.noMovementsTitle')}</p>
-              <p className="text-xs text-emerald-900/75 mt-1">{t('dash.noMovementsSub')}</p>
+              <p className="text-sm font-medium text-slate-900">{t('dash.noMovementsTitle')}</p>
+              <p className="text-xs text-slate-500 mt-1">{t('dash.noMovementsSub')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start border-collapse">
                 <thead>
-                  <tr className="border-b border-emerald-300/80 text-xs font-medium text-emerald-900 bg-emerald-200/60">
+                  <tr className="border-b border-slate-200 text-xs font-medium text-slate-600 bg-slate-50">
                     <th className="py-2.5 px-4 text-start">{t('common.date')}</th>
                     <th className="py-2.5 px-4 text-start">{t('dash.colArticleOrigin')}</th>
                     <th className="py-2.5 px-4 text-end">{t('dash.colQuantity')}</th>
                     <th className="py-2.5 px-4 text-end">{t('dash.colStockAfter')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-emerald-200/90 text-sm">
+                <tbody className="divide-y divide-slate-100 text-sm">
                   {recentMovements.map((m) => {
                     const isIn = m.type === 'IN';
                     return (
-                      <tr key={m.id} className="hover:bg-emerald-200/40 transition-colors">
-                        <td className="py-2.5 px-4 font-mono text-xs text-emerald-900/80 whitespace-nowrap tabular-nums">
+                      <tr key={m.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-2.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                           {formatDateFr(m.movementDate, lang)}
                         </td>
                         <td className="py-2.5 px-4 min-w-[180px]">
-                          <p className="font-medium text-emerald-950 truncate max-w-[230px]">
+                          <p className="font-medium text-slate-900 truncate max-w-[230px]">
                             {m.productName}
                           </p>
-                          <p className="text-xs text-emerald-900/75 truncate max-w-[230px]">
+                          <p className="text-xs text-slate-500 truncate max-w-[230px]">
                             {m.referenceLabel}
                             {m.actorName ? ` · ${m.actorName}` : ''}
                           </p>
@@ -346,7 +346,7 @@ export function DashboardView({
                         <td className="py-2.5 px-4 text-end whitespace-nowrap font-mono text-xs font-semibold tabular-nums">
                           <span
                             className={`inline-flex items-center gap-1 ${
-                              isIn ? 'text-emerald-800' : 'text-red-700'
+                              isIn ? 'text-emerald-700' : 'text-red-700'
                             }`}
                           >
                             {isIn ? (
@@ -358,7 +358,7 @@ export function DashboardView({
                             {formatQty(m.quantity, lang)} {tUnit(m.productUnit)}
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 text-end whitespace-nowrap font-mono text-xs text-emerald-950 tabular-nums">
+                        <td className="py-2.5 px-4 text-end whitespace-nowrap font-mono text-xs text-slate-900 tabular-nums">
                           {formatQty(m.stockAfter, lang)}
                         </td>
                       </tr>

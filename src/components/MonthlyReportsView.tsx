@@ -260,17 +260,17 @@ export function MonthlyReportsView({
   return (
     <div className="space-y-6">
       {/* Month selector & export bar */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
         <div className="flex items-center gap-3">
-          <Calendar className="w-4 h-4 text-emerald-800" />
-          <label htmlFor="report-month" className="text-xs font-medium text-emerald-950">
+          <Calendar className="w-4 h-4 text-slate-500" />
+          <label htmlFor="report-month" className="text-xs font-medium text-slate-900">
             {t('rep.periodLabel')}
           </label>
           <select
             id="report-month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="px-3 py-1.5 text-sm font-medium bg-white border border-emerald-300 rounded-lg text-slate-900 focus:outline-none focus:border-emerald-600"
+            className="px-3 py-1.5 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600"
           >
             {monthOptions.map((mk) => (
               <option key={mk} value={mk}>
@@ -285,7 +285,7 @@ export function MonthlyReportsView({
             type="button"
             onClick={handleExportMonthlyCsv}
             disabled={productBreakdown.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-emerald-950 bg-white border border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{t('common.exportCsv')}</span>
@@ -293,7 +293,7 @@ export function MonthlyReportsView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>{t('common.printPdf')}</span>
@@ -302,16 +302,16 @@ export function MonthlyReportsView({
       </div>
 
       {/* Printable Header */}
-      <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5 flex items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-center justify-between gap-4">
         <div>
-          <p className="text-xs text-emerald-900/75">{t('rep.subtitle')}</p>
-          <h2 className="font-display text-xl font-semibold text-emerald-950 mt-0.5">
+          <p className="text-xs text-slate-500">{t('rep.subtitle')}</p>
+          <h2 className="font-display text-xl font-semibold text-slate-900 mt-0.5">
             {companyName} — {monthLabel}
           </h2>
         </div>
-        <div className="text-end text-xs text-emerald-900/75 font-mono tabular-nums shrink-0">
+        <div className="text-end text-xs text-slate-500 font-mono tabular-nums shrink-0">
           <p>{t('rep.currentStockVal')}</p>
-          <p className="text-sm font-semibold text-emerald-950 mt-0.5">
+          <p className="text-sm font-semibold text-slate-900 mt-0.5">
             {formatMoney(kpis.totalStockValue, currency, lang)}
           </p>
         </div>
@@ -319,65 +319,65 @@ export function MonthlyReportsView({
 
       {/* Monthly KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('rep.purchasesTitle')}</p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-emerald-950 tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('rep.purchasesTitle')}</p>
+          <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatMoney(kpis.purchasesTotal, currency, lang)}
           </p>
-          <p className="mt-1.5 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
             {t('common.invoicesCount', { n: monthSupplierInvoices.length })} · +{formatQty(kpis.purchasesQty, lang)}{' '}
             {t('common.unitShort')}
           </p>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('rep.techBillingTitle')}</p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-emerald-900 tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('rep.techBillingTitle')}</p>
+          <p className="mt-2 font-mono text-2xl font-semibold text-blue-600 tabular-nums">
             {formatMoney(kpis.techTotal, currency, lang)}
           </p>
-          <p className="mt-1.5 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
             {t('common.invoicesCount', { n: monthTechInvoices.length })} · -{formatQty(kpis.techQty, lang)}{' '}
             {t('common.unitShort')}
           </p>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('rep.physicalFlow')}</p>
-          <p className="mt-2 font-mono text-xl font-semibold text-emerald-950 tabular-nums" dir="ltr">
-            <span className="text-emerald-800">+{formatQty(kpis.totalInQty, lang)}</span>
-            <span className="text-emerald-400 mx-1.5">/</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('rep.physicalFlow')}</p>
+          <p className="mt-2 font-mono text-xl font-semibold text-slate-900 tabular-nums" dir="ltr">
+            <span className="text-emerald-700">+{formatQty(kpis.totalInQty, lang)}</span>
+            <span className="text-slate-300 mx-1.5">/</span>
             <span className="text-red-700">-{formatQty(kpis.totalOutQty, lang)}</span>
           </p>
-          <p className="mt-1.5 text-xs text-emerald-900/75 tabular-nums">
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
             {t('rep.recordedMovements', { n: monthMovements.length })}
           </p>
         </div>
 
-        <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5">
-          <p className="text-xs font-medium text-emerald-900/80">{t('rep.balanceTitle')}</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-xs font-medium text-slate-600">{t('rep.balanceTitle')}</p>
           <p
             className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${
-              kpis.balance >= 0 ? 'text-emerald-800' : 'text-emerald-950'
+              kpis.balance >= 0 ? 'text-emerald-700' : 'text-slate-900'
             }`}
           >
             {kpis.balance >= 0 ? '+' : ''}
             {formatMoney(kpis.balance, currency, lang)}
           </p>
-          <p className="mt-1.5 text-xs text-emerald-900/75">{t('rep.netMonthlyDiff')}</p>
+          <p className="mt-1.5 text-xs text-slate-500">{t('rep.netMonthlyDiff')}</p>
         </div>
       </div>
 
       {/* 6-month trend chart */}
-      <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-5 no-print">
+      <section className="bg-white border border-slate-200 rounded-xl p-5 no-print">
         <div className="mb-4">
-          <h3 className="font-display text-sm font-semibold text-emerald-950">
+          <h3 className="font-display text-sm font-semibold text-slate-900">
             {t('rep.chartTitle')}
           </h3>
-          <p className="text-xs text-emerald-900/75 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {t('rep.chartSub', { currency })}
           </p>
         </div>
-        <div className="h-64 w-full bg-white rounded-lg p-3 border border-emerald-200" dir="ltr">
+        <div className="h-64 w-full bg-white rounded-lg p-3 border border-slate-200" dir="ltr">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
             <BarChart data={sixMonthTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -387,16 +387,16 @@ export function MonthlyReportsView({
                 formatter={(value: unknown) => formatMoney(Number(value) || 0, currency, lang)}
                 contentStyle={{
                   borderRadius: '8px',
-                  border: '1px solid #A7F3D0',
+                  border: '1px solid #E2E8F0',
                   fontSize: '12px',
                 }}
               />
               <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="Achats" name={t('rep.purchasesTitle')} fill="#064E3B" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Achats" name={t('rep.purchasesTitle')} fill="#0F172A" radius={[4, 4, 0, 0]} />
               <Bar
                 dataKey="Facturation"
                 name={t('rep.techBillingTitle')}
-                fill="#10B981"
+                fill="#2563EB"
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>
@@ -406,42 +406,42 @@ export function MonthlyReportsView({
 
       {/* Split breakdowns: Technicians & Suppliers */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-emerald-300/80">
-            <h3 className="font-display text-sm font-semibold text-emerald-950">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200">
+            <h3 className="font-display text-sm font-semibold text-slate-900">
               {t('rep.byTechTitle', { month: monthLabel })}
             </h3>
           </div>
           {technicianBreakdown.length === 0 ? (
-            <div className="p-8 text-center text-xs text-emerald-900/75">
+            <div className="p-8 text-center text-xs text-slate-500">
               {t('rep.noTechMonth')}
             </div>
           ) : (
             <table className="w-full text-start border-collapse text-sm">
               <thead>
-                <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="py-2.5 px-4 text-start">{t('rep.colTechnician')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colInvoices')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colUnits')}</th>
                   <th className="py-2.5 px-4 text-end">{t('techInv.colAmount')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-200/90">
+              <tbody className="divide-y divide-slate-100">
                 {technicianBreakdown.map((tech) => (
                   <tr key={tech.name}>
-                    <td className="py-2.5 px-4 font-medium text-emerald-950">
+                    <td className="py-2.5 px-4 font-medium text-slate-900">
                       {tech.name}
                       {tech.code && (
-                        <span className="ms-1.5 font-mono text-xs text-emerald-900/70">· {tech.code}</span>
+                        <span className="ms-1.5 font-mono text-xs text-slate-500">· {tech.code}</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-900/80 tabular-nums">
+                    <td className="py-2.5 px-4 text-end font-mono text-xs text-slate-600 tabular-nums">
                       {tech.invoicesCount}
                     </td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-900/80 tabular-nums">
+                    <td className="py-2.5 px-4 text-end font-mono text-xs text-slate-600 tabular-nums">
                       {formatQty(tech.qty, lang)}
                     </td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-emerald-950 tabular-nums">
+                    <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-slate-900 tabular-nums">
                       {formatMoney(tech.total, currency, lang)}
                     </td>
                   </tr>
@@ -451,37 +451,37 @@ export function MonthlyReportsView({
           )}
         </section>
 
-        <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-emerald-300/80">
-            <h3 className="font-display text-sm font-semibold text-emerald-950">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200">
+            <h3 className="font-display text-sm font-semibold text-slate-900">
               {t('rep.bySupplierTitle', { month: monthLabel })}
             </h3>
           </div>
           {supplierBreakdown.length === 0 ? (
-            <div className="p-8 text-center text-xs text-emerald-900/75">
+            <div className="p-8 text-center text-xs text-slate-500">
               {t('rep.noSupplierMonth')}
             </div>
           ) : (
             <table className="w-full text-start border-collapse text-sm">
               <thead>
-                <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="py-2.5 px-4 text-start">{t('rep.colSupplier')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colInvoices')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colUnits')}</th>
                   <th className="py-2.5 px-4 text-end">{t('techInv.colAmount')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-200/90">
+              <tbody className="divide-y divide-slate-100">
                 {supplierBreakdown.map((s) => (
                   <tr key={s.name}>
-                    <td className="py-2.5 px-4 font-medium text-emerald-950">{s.name}</td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-900/80 tabular-nums">
+                    <td className="py-2.5 px-4 font-medium text-slate-900">{s.name}</td>
+                    <td className="py-2.5 px-4 text-end font-mono text-xs text-slate-600 tabular-nums">
                       {s.invoicesCount}
                     </td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-900/80 tabular-nums">
+                    <td className="py-2.5 px-4 text-end font-mono text-xs text-slate-600 tabular-nums">
                       {formatQty(s.qty, lang)}
                     </td>
-                    <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-emerald-950 tabular-nums">
+                    <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-slate-900 tabular-nums">
                       {formatMoney(s.total, currency, lang)}
                     </td>
                   </tr>
@@ -493,21 +493,21 @@ export function MonthlyReportsView({
       </div>
 
       {/* Product-level monthly movement ledger */}
-      <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-emerald-300/80">
-          <h3 className="font-display text-sm font-semibold text-emerald-950">
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200">
+          <h3 className="font-display text-sm font-semibold text-slate-900">
             {t('rep.ledgerTitle', { month: monthLabel })}
           </h3>
         </div>
         {productBreakdown.length === 0 ? (
-          <div className="p-10 text-center text-xs text-emerald-900/75">
+          <div className="p-10 text-center text-xs text-slate-500">
             {t('rep.noMonthMovements', { month: monthLabel })}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse text-sm">
               <thead>
-                <tr className="border-b border-emerald-300/80 bg-emerald-200/60 text-xs font-medium text-emerald-900">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="py-2.5 px-4 text-start">{t('rep.colSkuProduct')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colIn')}</th>
                   <th className="py-2.5 px-4 text-end">{t('rep.colOut')}</th>
@@ -516,32 +516,32 @@ export function MonthlyReportsView({
                   <th className="py-2.5 px-4 text-end">{t('stock.colCurrentStock')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-200/90">
+              <tbody className="divide-y divide-slate-100">
                 {productBreakdown.map((r) => {
                   const net = r.inQty - r.outQty;
                   const low = r.currentStock <= r.minThreshold;
                   return (
                     <tr key={r.productId}>
                       <td className="py-2.5 px-4">
-                        <p className="font-medium text-emerald-950">{r.name}</p>
-                        <p className="font-mono text-xs text-emerald-900/75">{r.sku}</p>
+                        <p className="font-medium text-slate-900">{r.name}</p>
+                        <p className="font-mono text-xs text-slate-500">{r.sku}</p>
                       </td>
-                      <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-800 tabular-nums">
+                      <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-700 tabular-nums">
                         +{formatQty(r.inQty, lang)} {tUnit(r.unit)}
                       </td>
                       <td className="py-2.5 px-4 text-end font-mono text-xs text-red-700 tabular-nums">
                         -{formatQty(r.outQty, lang)} {tUnit(r.unit)}
                       </td>
-                      <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-emerald-950 tabular-nums">
+                      <td className="py-2.5 px-4 text-end font-mono text-xs font-semibold text-slate-900 tabular-nums">
                         {net >= 0 ? '+' : ''}
                         {formatQty(net, lang)}
                       </td>
-                      <td className="py-2.5 px-4 text-end font-mono text-xs text-emerald-900 tabular-nums">
+                      <td className="py-2.5 px-4 text-end font-mono text-xs text-slate-700 tabular-nums">
                         {formatMoney(r.outVal, currency, lang)}
                       </td>
                       <td
                         className={`py-2.5 px-4 text-end font-mono text-xs font-semibold tabular-nums ${
-                          low ? 'text-amber-700' : 'text-emerald-950'
+                          low ? 'text-amber-700' : 'text-slate-900'
                         }`}
                       >
                         {formatQty(r.currentStock, lang)} {tUnit(r.unit)}

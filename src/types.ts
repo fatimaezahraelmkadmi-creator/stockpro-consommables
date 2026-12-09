@@ -1,4 +1,12 @@
-import type { Timestamp } from 'firebase/firestore';
+export interface AppTimestamp {
+  seconds: number;
+  nanoseconds: number;
+  toMillis: () => number;
+  toDate: () => Date;
+  toJSON?: () => { _ms: number };
+}
+
+type Timestamp = AppTimestamp;
 
 export type CurrencyCode = 'MAD' | 'EUR' | 'USD';
 

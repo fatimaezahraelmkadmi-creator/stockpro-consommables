@@ -18,10 +18,15 @@ const ActionGuardContext = createContext<ActionGuardContextValue | null>(null);
 
 interface ActionGuardProviderProps {
   sessionToken: string;
+  onSessionExpired?: () => void;
   children: React.ReactNode;
 }
 
-export function ActionGuardProvider({ sessionToken, children }: ActionGuardProviderProps) {
+export function ActionGuardProvider({
+  sessionToken,
+  onSessionExpired,
+  children,
+}: ActionGuardProviderProps) {
   const { t } = useI18n();
   const [pending, setPending] = useState<ProtectedActionRequest | null>(null);
   const [password, setPassword] = useState('');
@@ -79,6 +84,13 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
       }
 
       const data = (await res.json().catch(() => ({}))) as { verified?: boolean; error?: string };
+      if (res.status === 401) {
+        setPending(null);
+        setPassword('');
+        setError(null);
+        onSessionExpired?.();
+        return;
+      }
       if (!res.ok || !data.verified) {
         if (res.status === 502 || res.status === 503 || res.status === 504) {
           setError(t('login.serverUnreachable'));
@@ -106,19 +118,19 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
 
       {pending && (
         <div className="fixed inset-0 z-[60] bg-slate-900/55 flex items-center justify-center p-4 no-print">
-          <div className="bg-[#D1FAE5] border border-emerald-300 rounded-xl w-full max-w-md overflow-hidden shadow-xl">
-            <div className="px-6 py-4 border-b border-emerald-300/80 flex items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden shadow-xl">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                     pending.variant === 'delete'
                       ? 'bg-red-50 text-red-700 border border-red-200'
-                      : 'bg-white text-[#064E3B] border border-emerald-300'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
                   }`}
                 >
                   <Lock className="w-4 h-4" />
                 </div>
-                <h3 className="font-display text-base font-semibold text-emerald-950 truncate">
+                <h3 className="font-display text-base font-semibold text-slate-900 truncate">
                   {pending.title ||
                     (pending.variant === 'delete' ? t('guard.titleDelete') : t('guard.titleEdit'))}
                 </h3>
@@ -127,14 +139,14 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
                 type="button"
                 onClick={closeModal}
                 disabled={checking}
-                className="p-1 text-emerald-900/70 hover:text-emerald-950 disabled:opacity-40"
+                className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <p className="text-sm text-emerald-900/85 leading-relaxed">{pending.description}</p>
+              <p className="text-sm text-slate-600 leading-relaxed">{pending.description}</p>
 
               {error && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
@@ -145,7 +157,7 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
               <div className="space-y-1.5">
                 <label
                   htmlFor="action-guard-password"
-                  className="block text-xs font-medium text-emerald-950"
+                  className="block text-xs font-medium text-slate-700"
                 >
                   {t('guard.passwordLabel')}
                 </label>
@@ -159,13 +171,13 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('guard.passwordPlaceholder')}
-                    className="w-full ps-3.5 pe-10 py-2.5 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                    className="w-full ps-3.5 pe-10 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={t('login.togglePassword')}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-emerald-800/70 hover:text-emerald-950"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -177,7 +189,7 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
                   type="button"
                   onClick={closeModal}
                   disabled={checking}
-                  className="px-4 py-2 text-sm font-medium text-emerald-950 bg-white border border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
@@ -187,7 +199,7 @@ export function ActionGuardProvider({ sessionToken, children }: ActionGuardProvi
                   className={`px-4 py-2 text-sm font-semibold text-white rounded-lg disabled:opacity-60 ${
                     pending.variant === 'delete'
                       ? 'bg-red-600 hover:bg-red-700'
-                      : 'bg-[#064E3B] hover:bg-emerald-900'
+                      : 'bg-blue-600 hover:bg-blue-700'
                   }`}
                 >
                   {checking

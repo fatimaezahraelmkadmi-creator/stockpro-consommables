@@ -7,3 +7,4 @@ coverage/
 .env*
 !.env.example
 .stockpro-credentials.json
+.stockpro-data/

@@ -99,8 +99,8 @@ export function LanguageSwitcher({
     <div
       className={`inline-flex items-center rounded-lg border p-0.5 text-xs ${
         variant === 'dark'
-          ? 'bg-emerald-950/70 border-emerald-700'
-          : 'bg-[#D1FAE5] border-emerald-300'
+          ? 'bg-slate-800/80 border-slate-700'
+          : 'bg-slate-100 border-slate-200'
       }`}
       role="group"
       aria-label={t('common.language')}
@@ -116,11 +116,11 @@ export function LanguageSwitcher({
             className={`px-2 py-1 rounded-md font-medium transition-colors whitespace-nowrap ${
               active
                 ? variant === 'dark'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-white text-emerald-950 shadow-xs'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white text-slate-900 shadow-xs'
                 : variant === 'dark'
-                  ? 'text-emerald-200 hover:text-white'
-                  : 'text-emerald-900/80 hover:text-emerald-950'
+                  ? 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             {opt.shortLabel}

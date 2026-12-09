@@ -1,6 +1,6 @@
-import type { Timestamp } from 'firebase/firestore';
 import {
   FIELD_LIMITS,
+  type AppTimestamp,
   type CurrencyCode,
   type Equipment,
   type EquipmentCondition,
@@ -39,6 +39,140 @@ const STORAGE_PREFIX = 'stockpro_workspace_v1_';
 const memoryCache = new Map<string, WorkspaceStoreData>();
 const listenersByWorkspace = new Map<string, Set<WorkspaceListeners>>();
 let storageEventBound = false;
+let activeApiToken: string | null = null;
+let activeWriteCount = 0;
+let unauthorizedHandler: (() => void) | null = null;
+const remoteVersionByWorkspace = new Map<string, number>();
+const mutationQueueByWorkspace = new Map<string, Promise<unknown>>();
+
+export function setUnauthorizedSessionHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+export function setApiSessionToken(token: string | null): void {
+  activeApiToken = token;
+  if (!token) {
+    memoryCache.clear();
+    remoteVersionByWorkspace.clear();
+    mutationQueueByWorkspace.clear();
+  }
+}
+
+function enqueueWorkspaceMutation<T>(workspaceId: string, task: () => Promise<T>): Promise<T> {
+  const prev = mutationQueueByWorkspace.get(workspaceId) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const tail = next.finally(() => {
+    if (mutationQueueByWorkspace.get(workspaceId) === tail) {
+      mutationQueueByWorkspace.delete(workspaceId);
+    }
+  });
+  mutationQueueByWorkspace.set(workspaceId, tail);
+  return next;
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  attempts = 2
+): Promise<Response> {
+  let lastError: unknown = null;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const res = await fetch(url, init);
+      if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+        return res;
+      }
+      if (i === attempts - 1) return res;
+    } catch (err) {
+      lastError = err;
+      if (i === attempts - 1) {
+        throw err;
+      }
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+  }
+  throw lastError instanceof Error ? lastError : new Error('Erreur réseau serveur.');
+}
+
+async function fetchRemoteWorkspace(): Promise<{
+  exists: boolean;
+  data: WorkspaceStoreData | null;
+  version: number;
+}> {
+  if (!activeApiToken) {
+    throw new Error('Session non authentifiée. Veuillez saisir vos identifiants.');
+  }
+  const res = await fetchWithRetry('/api/workspace', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${activeApiToken}`,
+      Accept: 'application/json',
+    },
+    cache: 'no-store',
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    exists?: boolean;
+    data?: WorkspaceStoreData | null;
+    version?: number;
+    error?: string;
+  };
+  if (res.status === 401) {
+    unauthorizedHandler?.();
+    throw new Error(payload.error || 'Session expirée. Veuillez vous reconnecter.');
+  }
+  if (!res.ok) {
+    throw new Error(
+      payload.error || 'Impossible de charger les données synchronisées de votre compte.'
+    );
+  }
+  return {
+    exists: Boolean(payload.exists && payload.data),
+    data: payload.data ?? null,
+    version: typeof payload.version === 'number' ? payload.version : 0,
+  };
+}
+
+async function pushRemoteWorkspace(data: WorkspaceStoreData): Promise<number> {
+  if (!activeApiToken) {
+    throw new Error('Session expirée. Veuillez vous reconnecter.');
+  }
+  const res = await fetchWithRetry('/api/workspace', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${activeApiToken}`,
+    },
+    body: JSON.stringify({ data }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    version?: number;
+    error?: string;
+  };
+  if (res.status === 401) {
+    unauthorizedHandler?.();
+    throw new Error(payload.error || 'Session expirée. Veuillez vous reconnecter.');
+  }
+  if (!res.ok) {
+    throw new Error(
+      payload.error || 'Impossible d’enregistrer les modifications sur le serveur.'
+    );
+  }
+  return typeof payload.version === 'number' ? payload.version : Date.now();
+}
+
+function hasAnyWorkspaceRecords(store: WorkspaceStoreData): boolean {
+  return (
+    store.products.length > 0 ||
+    store.movements.length > 0 ||
+    store.supplierInvoices.length > 0 ||
+    store.technicianInvoices.length > 0 ||
+    store.technicians.length > 0 ||
+    store.suppliers.length > 0 ||
+    store.equipments.length > 0 ||
+    store.equipmentLoans.length > 0
+  );
+}
 
 function cleanStr(value: string, maxLen: number): string {
   return String(value ?? '').trim().slice(0, maxLen);
@@ -49,12 +183,17 @@ function cleanNum(value: number, min = 0): number {
   return Math.max(min, Math.round(n * 100) / 100);
 }
 
+function cleanPrice(value: number, min = 0): number {
+  const n = Number.isFinite(value) ? value : 0;
+  return Math.max(min, Math.round(n * 10000) / 10000);
+}
+
 function makeDocId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
 }
 
-function makeTimestamp(ms = Date.now()): Timestamp {
+function makeTimestamp(ms = Date.now()): AppTimestamp {
   const safeMs = Number.isFinite(ms) ? ms : Date.now();
   return {
     seconds: Math.floor(safeMs / 1000),
@@ -62,10 +201,10 @@ function makeTimestamp(ms = Date.now()): Timestamp {
     toMillis: () => safeMs,
     toDate: () => new Date(safeMs),
     toJSON: () => ({ _ms: safeMs }),
-  } as unknown as Timestamp;
+  };
 }
 
-function reviveTimestamp(val: unknown): Timestamp | null {
+function reviveTimestamp(val: unknown): AppTimestamp | null {
   if (!val) return null;
   if (typeof val === 'number' && Number.isFinite(val)) {
     return makeTimestamp(val);
@@ -161,27 +300,42 @@ function createDefaultStore(
   };
 }
 
-function readStore(workspaceId: string): WorkspaceStoreData | null {
-  const cached = memoryCache.get(workspaceId);
-  if (cached) return cached;
+function readLocalMirror(workspaceId: string): WorkspaceStoreData | null {
   try {
     const raw = window.localStorage.getItem(storageKey(workspaceId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WorkspaceStoreData;
     if (!parsed || typeof parsed !== 'object' || !parsed.workspace) return null;
-    const revived = reviveStore(parsed);
-    memoryCache.set(workspaceId, revived);
-    return revived;
+    return reviveStore(parsed);
   } catch {
     return null;
   }
+}
+
+function saveLocalMirror(workspaceId: string, data: WorkspaceStoreData): void {
+  try {
+    window.localStorage.setItem(storageKey(workspaceId), JSON.stringify(data));
+  } catch {
+    // Cloud storage is primary; ignore localStorage quota limits
+  }
+}
+
+function readStore(workspaceId: string): WorkspaceStoreData | null {
+  const cached = memoryCache.get(workspaceId);
+  if (cached) return cached;
+  const local = readLocalMirror(workspaceId);
+  if (local) {
+    memoryCache.set(workspaceId, local);
+    return local;
+  }
+  return null;
 }
 
 function getOrCreateStore(workspaceId: string): WorkspaceStoreData {
   const existing = readStore(workspaceId);
   if (existing) return existing;
   const fresh = createDefaultStore(workspaceId, 'RAJA', '', 'local_user');
-  writeStore(workspaceId, fresh);
+  memoryCache.set(workspaceId, fresh);
   return fresh;
 }
 
@@ -232,16 +386,17 @@ function emitWorkspace(workspaceId: string, data: WorkspaceStoreData): void {
   }
 }
 
-function writeStore(workspaceId: string, next: WorkspaceStoreData): void {
+async function writeStore(workspaceId: string, next: WorkspaceStoreData): Promise<void> {
+  activeWriteCount += 1;
   try {
-    window.localStorage.setItem(storageKey(workspaceId), JSON.stringify(next));
-  } catch {
-    throw new Error(
-      'Espace de stockage du navigateur plein. Exportez une sauvegarde JSON puis supprimez d’anciens mouvements.'
-    );
+    const version = await pushRemoteWorkspace(next);
+    remoteVersionByWorkspace.set(workspaceId, version);
+    memoryCache.set(workspaceId, next);
+    saveLocalMirror(workspaceId, next);
+    emitWorkspace(workspaceId, next);
+  } finally {
+    activeWriteCount = Math.max(0, activeWriteCount - 1);
   }
-  memoryCache.set(workspaceId, next);
-  emitWorkspace(workspaceId, next);
 }
 
 function ensureStorageSyncListener(): void {
@@ -251,9 +406,9 @@ function ensureStorageSyncListener(): void {
     if (!ev.key || !ev.key.startsWith(STORAGE_PREFIX)) return;
     const workspaceId = ev.key.slice(STORAGE_PREFIX.length);
     if (!listenersByWorkspace.has(workspaceId)) return;
-    memoryCache.delete(workspaceId);
-    const reloaded = readStore(workspaceId);
+    const reloaded = readLocalMirror(workspaceId);
     if (reloaded) {
+      memoryCache.set(workspaceId, reloaded);
       emitWorkspace(workspaceId, reloaded);
     }
   });
@@ -277,28 +432,53 @@ export async function ensureWorkspaceAccess(
   vaultProof: string,
   uid: string
 ): Promise<Workspace> {
-  const existing = readStore(workspaceId);
-  if (existing) {
-    return { ...existing.workspace };
+  const remote = await fetchRemoteWorkspace();
+  if (remote.exists && remote.data) {
+    const revived = reviveStore(remote.data);
+    remoteVersionByWorkspace.set(workspaceId, remote.version);
+    memoryCache.set(workspaceId, revived);
+    saveLocalMirror(workspaceId, revived);
+    emitWorkspace(workspaceId, revived);
+    return { ...revived.workspace };
   }
-  const created = createDefaultStore(workspaceId, accountLabel, vaultProof, uid);
-  writeStore(workspaceId, created);
-  return { ...created.workspace };
+
+  // First cloud sync: seamlessly upload any existing local data if present, otherwise initialize fresh workspace
+  const existingLocal = readLocalMirror(workspaceId);
+  const initialStore =
+    existingLocal && hasAnyWorkspaceRecords(existingLocal)
+      ? {
+          ...existingLocal,
+          workspace: {
+            ...existingLocal.workspace,
+            id: workspaceId,
+            workspaceId,
+            accountLabel: cleanStr(accountLabel, 80) || existingLocal.workspace.accountLabel || 'RAJA',
+            ownerUid: uid,
+            vaultProofHash: vaultProof,
+            updatedAt: makeTimestamp(),
+          },
+        }
+      : createDefaultStore(workspaceId, accountLabel, vaultProof, uid);
+
+  await writeStore(workspaceId, initialStore);
+  return { ...initialStore.workspace };
 }
 
 export async function updateWorkspaceSettings(
   workspaceId: string,
   updates: { companyName: string; currency: CurrencyCode }
 ): Promise<void> {
-  const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
-    ...store,
-    workspace: {
-      ...store.workspace,
-      companyName: cleanStr(updates.companyName, FIELD_LIMITS.companyName) || 'StockPro',
-      currency: updates.currency,
-      updatedAt: makeTimestamp(),
-    },
+  return enqueueWorkspaceMutation(workspaceId, async () => {
+    const store = getOrCreateStore(workspaceId);
+    await writeStore(workspaceId, {
+      ...store,
+      workspace: {
+        ...store.workspace,
+        companyName: cleanStr(updates.companyName, FIELD_LIMITS.companyName) || 'StockPro',
+        currency: updates.currency,
+        updatedAt: makeTimestamp(),
+      },
+    });
   });
 }
 
@@ -320,6 +500,7 @@ export async function importWorkspaceBackup(
   workspaceId: string,
   rawJson: string
 ): Promise<{ productsCount: number; invoicesCount: number }> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -373,12 +554,13 @@ export async function importWorkspaceBackup(
   };
 
   const revived = reviveStore(mergedRaw);
-  writeStore(workspaceId, revived);
+  await writeStore(workspaceId, revived);
 
   return {
     productsCount: revived.products.length,
     invoicesCount: revived.supplierInvoices.length + revived.technicianInvoices.length,
   };
+  });
 }
 
 export interface WorkspaceListeners {
@@ -409,7 +591,58 @@ export function subscribeWorkspaceData(
   const data = getOrCreateStore(workspaceId);
   emitWorkspace(workspaceId, data);
 
+  let disposed = false;
+  let refreshing = false;
+
+  const refreshFromCloud = async () => {
+    if (disposed || refreshing || activeWriteCount > 0 || !activeApiToken) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    refreshing = true;
+    try {
+      const remote = await fetchRemoteWorkspace();
+      if (disposed || activeWriteCount > 0) return;
+      const knownVersion = remoteVersionByWorkspace.get(workspaceId) ?? 0;
+      if (remote.exists && remote.data && remote.version > knownVersion) {
+        const revived = reviveStore(remote.data);
+        remoteVersionByWorkspace.set(workspaceId, remote.version);
+        memoryCache.set(workspaceId, revived);
+        saveLocalMirror(workspaceId, revived);
+        emitWorkspace(workspaceId, revived);
+      }
+    } catch {
+      // Transient background polling failure is silently ignored
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      void refreshFromCloud();
+    }
+  };
+  const handleFocus = () => {
+    void refreshFromCloud();
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
+  const pollId =
+    typeof window !== 'undefined'
+      ? window.setInterval(() => {
+          void refreshFromCloud();
+        }, 25_000)
+      : null;
+
   return () => {
+    disposed = true;
+    if (pollId !== null) window.clearInterval(pollId);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
     const currentSet = listenersByWorkspace.get(workspaceId);
     if (currentSet) {
       currentSet.delete(callbacks);
@@ -440,6 +673,7 @@ export async function createProduct(
   uid: string,
   input: ProductInput
 ): Promise<string> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const productId = makeDocId('prod');
   const nowTs = makeTimestamp();
@@ -451,8 +685,8 @@ export async function createProduct(
   const packUnit = unitsPerPack > 1 ? cleanStr(input.packUnit || 'Boîte', FIELD_LIMITS.unit) : '';
   const currentStock = cleanNum(input.currentStock, 0);
   const minThreshold = cleanNum(input.minThreshold, 0);
-  const purchasePrice = cleanNum(input.purchasePrice, 0);
-  const sellingPrice = cleanNum(input.sellingPrice, 0);
+  const purchasePrice = cleanPrice(input.purchasePrice, 0);
+  const sellingPrice = cleanPrice(input.sellingPrice, 0);
   const supplierName = cleanStr(input.supplierName, FIELD_LIMITS.supplierName);
   const location = cleanStr(input.location, FIELD_LIMITS.location);
 
@@ -504,13 +738,14 @@ export async function createProduct(
     });
   }
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: [...store.products, newProduct],
     movements: nextMovements,
   });
 
   return productId;
+  });
 }
 
 export async function updateProduct(
@@ -518,12 +753,13 @@ export async function updateProduct(
   productId: string,
   input: ProductInput
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const unitsPerPack = Math.min(100000, Math.max(1, Math.round(cleanNum(input.unitsPerPack ?? 1, 1))));
   const packUnit = unitsPerPack > 1 ? cleanStr(input.packUnit || 'Boîte', FIELD_LIMITS.unit) : '';
   const nowTs = makeTimestamp();
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: store.products.map((p) =>
       p.id === productId
@@ -537,8 +773,8 @@ export async function updateProduct(
             packUnit,
             currentStock: cleanNum(input.currentStock, 0),
             minThreshold: cleanNum(input.minThreshold, 0),
-            purchasePrice: cleanNum(input.purchasePrice, 0),
-            sellingPrice: cleanNum(input.sellingPrice, 0),
+            purchasePrice: cleanPrice(input.purchasePrice, 0),
+            sellingPrice: cleanPrice(input.sellingPrice, 0),
             supplierName: cleanStr(input.supplierName, FIELD_LIMITS.supplierName),
             location: cleanStr(input.location, FIELD_LIMITS.location),
             updatedAt: nowTs,
@@ -546,13 +782,16 @@ export async function updateProduct(
         : p
     ),
   });
+  });
 }
 
 export async function deleteProduct(workspaceId: string, productId: string): Promise<void> {
-  const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
-    ...store,
-    products: store.products.filter((p) => p.id !== productId),
+  return enqueueWorkspaceMutation(workspaceId, async () => {
+    const store = getOrCreateStore(workspaceId);
+    await writeStore(workspaceId, {
+      ...store,
+      products: store.products.filter((p) => p.id !== productId),
+    });
   });
 }
 
@@ -571,6 +810,7 @@ export async function recordQuickMovement(
   uid: string,
   input: QuickMovementInput
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const qty = cleanNum(input.quantity, 0);
   if (qty <= 0) {
     throw new Error('La quantité doit être strictement supérieure à 0.');
@@ -591,7 +831,7 @@ export async function recordQuickMovement(
   }
 
   const stockAfter = cleanNum(rawAfter, 0);
-  const unitPrice = cleanNum(
+  const unitPrice = cleanPrice(
     input.type === 'IN' ? liveProd.purchasePrice : liveProd.sellingPrice,
     0
   );
@@ -626,12 +866,13 @@ export async function recordQuickMovement(
     createdAt: nowTs,
   };
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: store.products.map((p) =>
       p.id === liveProd.id ? { ...p, currentStock: stockAfter, updatedAt: nowTs } : p
     ),
     movements: [...store.movements, newMovement],
+  });
   });
 }
 
@@ -663,6 +904,7 @@ export async function createSupplierInvoice(
   uid: string,
   input: CreateSupplierInvoiceInput
 ): Promise<string> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   if (input.lines.length === 0 || input.lines.length > FIELD_LIMITS.maxInvoiceItems) {
     throw new Error('La facture doit contenir entre 1 et 50 lignes de produits.');
   }
@@ -709,7 +951,7 @@ export async function createSupplierInvoice(
   for (let idx = 0; idx < input.lines.length; idx += 1) {
     const line = input.lines[idx];
     const qty = cleanNum(line.quantity, 0);
-    const price = cleanNum(line.unitPrice, 0);
+    const price = cleanPrice(line.unitPrice, 0);
     const rawName = cleanStr(line.productName, FIELD_LIMITS.productName);
 
     if (!rawName) {
@@ -879,7 +1121,7 @@ export async function createSupplierInvoice(
     updatedAt: nowTs,
   };
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: nextProducts,
     movements: [...store.movements, ...addedMovements],
@@ -887,19 +1129,22 @@ export async function createSupplierInvoice(
   });
 
   return invoiceId;
+  });
 }
 
 export async function markSupplierInvoicePaid(
   workspaceId: string,
   invoiceId: string
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const nowTs = makeTimestamp();
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     supplierInvoices: store.supplierInvoices.map((inv) =>
       inv.id === invoiceId ? { ...inv, status: 'PAID', updatedAt: nowTs } : inv
     ),
+  });
   });
 }
 
@@ -911,6 +1156,7 @@ export async function updateSupplierInvoice(
   linkedMovementIds: string[],
   input: CreateSupplierInvoiceInput
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   if (input.lines.length === 0 || input.lines.length > FIELD_LIMITS.maxInvoiceItems) {
     throw new Error('La facture doit contenir entre 1 et 50 lignes de produits.');
   }
@@ -963,7 +1209,7 @@ export async function updateSupplierInvoice(
   for (let idx = 0; idx < input.lines.length; idx += 1) {
     const line = input.lines[idx];
     const qty = cleanNum(line.quantity, 0);
-    const price = cleanNum(line.unitPrice, 0);
+    const price = cleanPrice(line.unitPrice, 0);
     const rawName = cleanStr(line.productName, FIELD_LIMITS.productName);
 
     if (!rawName) {
@@ -1123,7 +1369,7 @@ export async function updateSupplierInvoice(
     };
   });
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: nextProducts,
     movements: [...keptMovements, ...freshMovements],
@@ -1147,6 +1393,7 @@ export async function updateSupplierInvoice(
         : inv
     ),
   });
+  });
 }
 
 export async function deleteSupplierInvoice(
@@ -1155,6 +1402,7 @@ export async function deleteSupplierInvoice(
   _products: Product[],
   linkedMovementIds: string[]
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const qtyToDeduct = new Map<string, number>();
 
@@ -1168,7 +1416,7 @@ export async function deleteSupplierInvoice(
   const nowTs = makeTimestamp();
   const removeSet = new Set(linkedMovementIds);
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: store.products.map((prod) => {
       const qty = qtyToDeduct.get(prod.id);
@@ -1183,6 +1431,7 @@ export async function deleteSupplierInvoice(
       (m) => !removeSet.has(m.id) && m.referenceId !== invoice.id
     ),
     supplierInvoices: store.supplierInvoices.filter((inv) => inv.id !== invoice.id),
+  });
   });
 }
 
@@ -1207,6 +1456,7 @@ export async function createTechnicianInvoice(
   uid: string,
   input: CreateTechnicianInvoiceInput
 ): Promise<string> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   if (input.lines.length === 0 || input.lines.length > FIELD_LIMITS.maxInvoiceItems) {
     throw new Error('La facture technicien doit contenir entre 1 et 50 lignes.');
   }
@@ -1236,7 +1486,7 @@ export async function createTechnicianInvoice(
   for (const line of input.lines) {
     const prod = store.products.find((p) => p.id === line.product.id) ?? line.product;
     const qty = cleanNum(line.quantity, 0);
-    const price = cleanNum(line.unitPrice, 0);
+    const price = cleanPrice(line.unitPrice, 0);
     if (qty <= 0) {
       throw new Error(`Quantité invalide pour ${prod.name}.`);
     }
@@ -1340,7 +1590,7 @@ export async function createTechnicianInvoice(
     updatedAt: nowTs,
   };
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: nextProducts,
     movements: [...store.movements, ...addedMovements],
@@ -1348,19 +1598,22 @@ export async function createTechnicianInvoice(
   });
 
   return invoiceId;
+  });
 }
 
 export async function markTechnicianInvoicePaid(
   workspaceId: string,
   invoiceId: string
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const nowTs = makeTimestamp();
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     technicianInvoices: store.technicianInvoices.map((inv) =>
       inv.id === invoiceId ? { ...inv, status: 'PAID', updatedAt: nowTs } : inv
     ),
+  });
   });
 }
 
@@ -1372,6 +1625,7 @@ export async function updateTechnicianInvoice(
   linkedMovementIds: string[],
   input: CreateTechnicianInvoiceInput
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   if (input.lines.length === 0 || input.lines.length > FIELD_LIMITS.maxInvoiceItems) {
     throw new Error('La facture technicien doit contenir entre 1 et 50 lignes.');
   }
@@ -1407,7 +1661,7 @@ export async function updateTechnicianInvoice(
   for (const line of input.lines) {
     const prod = store.products.find((p) => p.id === line.product.id) ?? line.product;
     const qty = cleanNum(line.quantity, 0);
-    const price = cleanNum(line.unitPrice, 0);
+    const price = cleanPrice(line.unitPrice, 0);
     if (qty <= 0) {
       throw new Error(`Quantité invalide pour ${prod.name}.`);
     }
@@ -1504,7 +1758,7 @@ export async function updateTechnicianInvoice(
     };
   });
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: nextProducts,
     movements: [...keptMovements, ...freshMovements],
@@ -1530,6 +1784,7 @@ export async function updateTechnicianInvoice(
         : inv
     ),
   });
+  });
 }
 
 export async function deleteTechnicianInvoice(
@@ -1538,6 +1793,7 @@ export async function deleteTechnicianInvoice(
   _products: Product[],
   linkedMovementIds: string[]
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const qtyToRestore = new Map<string, number>();
 
@@ -1551,7 +1807,7 @@ export async function deleteTechnicianInvoice(
   const nowTs = makeTimestamp();
   const removeSet = new Set(linkedMovementIds);
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     products: store.products.map((prod) => {
       const qty = qtyToRestore.get(prod.id);
@@ -1567,6 +1823,7 @@ export async function deleteTechnicianInvoice(
     ),
     technicianInvoices: store.technicianInvoices.filter((inv) => inv.id !== invoice.id),
   });
+  });
 }
 
 export async function createTechnician(
@@ -1574,6 +1831,7 @@ export async function createTechnician(
   uid: string,
   input: { name: string; code: string; specialty: string }
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const cleanName = cleanStr(input.name, FIELD_LIMITS.technicianName);
   if (!cleanName) {
     throw new Error('Le nom du technicien est obligatoire.');
@@ -1581,7 +1839,7 @@ export async function createTechnician(
   const store = getOrCreateStore(workspaceId);
   const nowTs = makeTimestamp();
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     technicians: [
       ...store.technicians,
@@ -1598,13 +1856,16 @@ export async function createTechnician(
       },
     ],
   });
+  });
 }
 
 export async function deleteTechnician(workspaceId: string, id: string): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     technicians: store.technicians.filter((t) => t.id !== id),
+  });
   });
 }
 
@@ -1613,6 +1874,7 @@ export async function createSupplier(
   uid: string,
   input: { name: string; category: string; city: string }
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const cleanName = cleanStr(input.name, FIELD_LIMITS.supplierName);
   if (!cleanName) {
     throw new Error('Le nom du fournisseur est obligatoire.');
@@ -1620,7 +1882,7 @@ export async function createSupplier(
   const store = getOrCreateStore(workspaceId);
   const nowTs = makeTimestamp();
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     suppliers: [
       ...store.suppliers,
@@ -1637,21 +1899,26 @@ export async function createSupplier(
       },
     ],
   });
+  });
 }
 
 export async function deleteSupplier(workspaceId: string, id: string): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     suppliers: store.suppliers.filter((s) => s.id !== id),
+  });
   });
 }
 
 export async function deleteMovement(workspaceId: string, movementId: string): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     movements: store.movements.filter((m) => m.id !== movementId),
+  });
   });
 }
 
@@ -1660,11 +1927,13 @@ export async function deleteMovementsBatch(
   movementIds: string[]
 ): Promise<void> {
   if (movementIds.length === 0) return;
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const removeSet = new Set(movementIds);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     movements: store.movements.filter((m) => !removeSet.has(m.id)),
+  });
   });
 }
 
@@ -1686,6 +1955,7 @@ export async function createEquipment(
     notes: string;
   }
 ): Promise<string> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const equipmentId = makeDocId('eq');
   const nowTs = makeTimestamp();
@@ -1694,7 +1964,7 @@ export async function createEquipment(
     cleanStr(input.code, FIELD_LIMITS.sku).toUpperCase() ||
     `EQ-${Date.now().toString(36).slice(-4).toUpperCase()}`;
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipments: [
       ...store.equipments,
@@ -1718,6 +1988,7 @@ export async function createEquipment(
   });
 
   return equipmentId;
+  });
 }
 
 export async function updateEquipment(
@@ -1734,6 +2005,7 @@ export async function updateEquipment(
     notes: string;
   }
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const liveEq = store.equipments.find((e) => e.id === existingEq.id) ?? existingEq;
   const checkedOutCount = Math.max(0, liveEq.totalQuantity - liveEq.availableQuantity);
@@ -1744,7 +2016,7 @@ export async function updateEquipment(
   const nextAvailable = Math.max(0, Math.min(nextTotal, nextTotal - checkedOutCount));
   const nowTs = makeTimestamp();
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipments: store.equipments.map((e) =>
       e.id === liveEq.id
@@ -1764,16 +2036,19 @@ export async function updateEquipment(
         : e
     ),
   });
+  });
 }
 
 export async function deleteEquipment(
   workspaceId: string,
   equipmentId: string
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipments: store.equipments.filter((e) => e.id !== equipmentId),
+  });
   });
 }
 
@@ -1790,6 +2065,7 @@ export async function checkoutEquipment(
     notes: string;
   }
 ): Promise<string> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const liveEq = store.equipments.find((e) => e.id === equipment.id) ?? equipment;
   const qty = Math.max(1, Math.round(cleanNum(input.quantity, 1)));
@@ -1804,7 +2080,7 @@ export async function checkoutEquipment(
   const nextAvailable = Math.max(0, liveEq.availableQuantity - qty);
   const nowTs = makeTimestamp();
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipments: store.equipments.map((e) =>
       e.id === liveEq.id ? { ...e, availableQuantity: nextAvailable, updatedAt: nowTs } : e
@@ -1835,6 +2111,7 @@ export async function checkoutEquipment(
   });
 
   return loanId;
+  });
 }
 
 export async function returnEquipmentLoan(
@@ -1847,6 +2124,7 @@ export async function returnEquipmentLoan(
     notes: string;
   }
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.returnDate)
     ? input.returnDate
@@ -1857,7 +2135,7 @@ export async function returnEquipmentLoan(
     ? store.equipments.find((e) => e.id === equipment.id) ?? equipment
     : store.equipments.find((e) => e.id === loan.equipmentId);
 
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipmentLoans: store.equipmentLoans.map((l) =>
       l.id === loan.id
@@ -1884,15 +2162,18 @@ export async function returnEquipmentLoan(
         )
       : store.equipments,
   });
+  });
 }
 
 export async function deleteEquipmentLoan(
   workspaceId: string,
   loanId: string
 ): Promise<void> {
+  return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
-  writeStore(workspaceId, {
+  await writeStore(workspaceId, {
     ...store,
     equipmentLoans: store.equipmentLoans.filter((l) => l.id !== loanId),
+  });
   });
 }

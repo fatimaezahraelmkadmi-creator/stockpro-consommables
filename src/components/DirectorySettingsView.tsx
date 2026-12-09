@@ -31,6 +31,7 @@ import {
   type Technician,
   type Workspace,
 } from '../types';
+import { getNextSequenceNumber } from '../utils/format';
 import { useActionGuard } from './ActionGuardContext';
 
 interface DirectorySettingsViewProps {
@@ -39,6 +40,7 @@ interface DirectorySettingsViewProps {
   sessionToken: string;
   technicians: Technician[];
   suppliers: Supplier[];
+  onSessionExpired?: () => void;
 }
 
 export function DirectorySettingsView({
@@ -47,6 +49,7 @@ export function DirectorySettingsView({
   sessionToken,
   technicians,
   suppliers,
+  onSessionExpired,
 }: DirectorySettingsViewProps) {
   const { lang, setLang, t, tCat } = useI18n();
   const { requirePassword } = useActionGuard();
@@ -97,9 +100,13 @@ export function DirectorySettingsView({
     setSavingTech(true);
     setTechError(null);
     try {
+      const nextTechSeq = getNextSequenceNumber(
+        technicians.map((tech) => tech.code),
+        'TECH-'
+      );
       await createTechnician(workspace.workspaceId, uid, {
         name: techName,
-        code: techCode || `TECH-${String(technicians.length + 1).padStart(2, '0')}`,
+        code: techCode || `TECH-${String(nextTechSeq).padStart(2, '0')}`,
         specialty: techSpecialty || 'Maintenance générale',
       });
       setTechName('');
@@ -199,6 +206,10 @@ export function DirectorySettingsView({
         return;
       }
       const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 401) {
+        onSessionExpired?.();
+        return;
+      }
       if (!res.ok) {
         if (res.status === 502 || res.status === 503 || res.status === 504) {
           setPasswordError(t('set.pwErrNetwork'));
@@ -260,7 +271,7 @@ export function DirectorySettingsView({
 
       requirePassword({
         variant: 'edit',
-        description: `Restaurer la sauvegarde « ${file.name} » (remplace les données actuelles de cet appareil).`,
+        description: `Restaurer la sauvegarde « ${file.name} » (remplace les données actuelles de votre compte).`,
         onConfirm: async () => {
           setImportingBackup(true);
           try {
@@ -289,12 +300,12 @@ export function DirectorySettingsView({
       {/* Row 1: Workspace Settings + Password Change */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Workspace Settings */}
-        <section className="xl:col-span-7 bg-[#D1FAE5] border border-emerald-300 rounded-xl p-6 space-y-5">
+        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
           <div>
-            <h2 className="font-display text-base font-semibold text-emerald-950">
+            <h2 className="font-display text-base font-semibold text-slate-900">
               {t('set.wsTitle')}
             </h2>
-            <p className="text-xs text-emerald-900/75 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {t('set.wsSub', { account: workspace.accountLabel })}
             </p>
           </div>
@@ -304,7 +315,7 @@ export function DirectorySettingsView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
           >
             <div className="md:col-span-6 space-y-1">
-              <label className="block text-xs font-medium text-emerald-950">
+              <label className="block text-xs font-medium text-slate-900">
                 {t('set.companyName')}
               </label>
               <input
@@ -313,18 +324,18 @@ export function DirectorySettingsView({
                 maxLength={FIELD_LIMITS.companyName}
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
             </div>
 
             <div className="md:col-span-3 space-y-1">
-              <label className="block text-xs font-medium text-emerald-950">
+              <label className="block text-xs font-medium text-slate-900">
                 {t('set.currency')}
               </label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               >
                 <option value="MAD">{t('set.currencyMAD')}</option>
                 <option value="EUR">{t('set.currencyEUR')}</option>
@@ -336,7 +347,7 @@ export function DirectorySettingsView({
               <button
                 type="submit"
                 disabled={savingWs}
-                className="w-full px-4 py-2 text-sm font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-60 rounded-lg whitespace-nowrap"
+                className="w-full px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg whitespace-nowrap"
               >
                 {savingWs ? t('set.savingWs') : t('common.save')}
               </button>
@@ -344,17 +355,17 @@ export function DirectorySettingsView({
           </form>
 
           {wsSaved && (
-            <p className="text-xs text-emerald-900 flex items-center gap-1.5">
+            <p className="text-xs text-emerald-700 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
               {t('set.wsSaved')}
             </p>
           )}
 
           {/* Interface Language Selector */}
-          <div className="pt-4 border-t border-emerald-300/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-emerald-900">
-              <Globe className="w-4 h-4 text-emerald-800 shrink-0" />
-              <span className="font-medium text-emerald-950">{t('common.language')}</span>
+          <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <Globe className="w-4 h-4 text-slate-500 shrink-0" />
+              <span className="font-medium text-slate-900">{t('common.language')}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {LANGUAGES.map((item) => (
@@ -364,8 +375,8 @@ export function DirectorySettingsView({
                   onClick={() => setLang(item.code as LanguageCode)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                     lang === item.code
-                      ? 'bg-[#064E3B] text-white border-[#064E3B]'
-                      : 'bg-white text-emerald-950 border-emerald-300 hover:bg-emerald-50'
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white text-slate-900 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   {item.label}
@@ -376,20 +387,20 @@ export function DirectorySettingsView({
         </section>
 
         {/* Change Password Box */}
-        <section className="xl:col-span-5 bg-[#D1FAE5] border border-emerald-300 rounded-xl p-6">
+        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-6">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
-              <h2 className="font-display text-base font-semibold text-emerald-950 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-emerald-800" />
+              <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-slate-500" />
                 <span>{t('set.pwTitle')}</span>
               </h2>
-              <p className="text-xs text-emerald-900/75 mt-0.5">{t('set.pwSub')}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{t('set.pwSub')}</p>
             </div>
             <button
               type="button"
               onClick={() => setShowPasswords((v) => !v)}
               title={showPasswords ? t('set.pwHide') : t('set.pwShow')}
-              className="p-1.5 text-emerald-900/70 hover:text-emerald-950 hover:bg-white rounded-md shrink-0"
+              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md shrink-0"
             >
               {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -399,7 +410,7 @@ export function DirectorySettingsView({
             <div className="space-y-1">
               <label
                 htmlFor="settings-current-pw"
-                className="block text-xs font-medium text-emerald-950"
+                className="block text-xs font-medium text-slate-900"
               >
                 {t('set.pwCurrent')}
               </label>
@@ -411,7 +422,7 @@ export function DirectorySettingsView({
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder={t('set.pwCurrentPlaceholder')}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
             </div>
 
@@ -419,7 +430,7 @@ export function DirectorySettingsView({
               <div className="space-y-1">
                 <label
                   htmlFor="settings-new-pw"
-                  className="block text-xs font-medium text-emerald-950"
+                  className="block text-xs font-medium text-slate-900"
                 >
                   {t('set.pwNew')}
                 </label>
@@ -433,14 +444,14 @@ export function DirectorySettingsView({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder={t('set.pwNewPlaceholder')}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
 
               <div className="space-y-1">
                 <label
                   htmlFor="settings-confirm-pw"
-                  className="block text-xs font-medium text-emerald-950"
+                  className="block text-xs font-medium text-slate-900"
                 >
                   {t('set.pwConfirm')}
                 </label>
@@ -454,7 +465,7 @@ export function DirectorySettingsView({
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder={t('set.pwConfirmPlaceholder')}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
             </div>
@@ -465,7 +476,7 @@ export function DirectorySettingsView({
               </p>
             )}
             {passwordSuccess && (
-              <p className="text-xs text-emerald-900 bg-white border border-emerald-400 rounded-lg px-3 py-2 flex items-start gap-1.5">
+              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-start gap-1.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
                 <span>{passwordSuccess}</span>
               </p>
@@ -474,7 +485,7 @@ export function DirectorySettingsView({
             <button
               type="submit"
               disabled={changingPassword}
-              className="w-full px-4 py-2 text-sm font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="w-full px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               {changingPassword ? t('set.pwSubmitting') : t('set.pwSubmitBtn')}
             </button>
@@ -485,17 +496,17 @@ export function DirectorySettingsView({
       {/* Row 2: Technicians & Suppliers side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Technicians */}
-        <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-emerald-300/80">
-            <h3 className="font-display text-base font-semibold text-emerald-950">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h3 className="font-display text-base font-semibold text-slate-900">
               {t('set.techDirTitle', { n: technicians.length })}
             </h3>
-            <p className="text-xs text-emerald-900/75 mt-0.5">{t('set.techDirSub')}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{t('set.techDirSub')}</p>
           </div>
 
           <form
             onSubmit={handleAddTech}
-            className="p-4 border-b border-emerald-300/70 bg-emerald-200/40 space-y-3"
+            className="p-4 border-b border-slate-200 bg-slate-50 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
@@ -505,7 +516,7 @@ export function DirectorySettingsView({
                 value={techName}
                 onChange={(e) => setTechName(e.target.value)}
                 placeholder={t('set.techNamePlaceholder')}
-                className="px-3 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
               <input
                 type="text"
@@ -513,7 +524,7 @@ export function DirectorySettingsView({
                 value={techCode}
                 onChange={(e) => setTechCode(e.target.value)}
                 placeholder={t('set.techCodePlaceholder')}
-                className="px-3 py-1.5 text-sm font-mono bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-3 py-1.5 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
               <input
                 type="text"
@@ -521,7 +532,7 @@ export function DirectorySettingsView({
                 value={techSpecialty}
                 onChange={(e) => setTechSpecialty(e.target.value)}
                 placeholder={t('set.techSpecPlaceholder')}
-                className="px-3 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
             </div>
             {techError && (
@@ -532,7 +543,7 @@ export function DirectorySettingsView({
             <button
               type="submit"
               disabled={savingTech}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-60 rounded-lg"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('set.addTechBtn')}</span>
@@ -540,14 +551,14 @@ export function DirectorySettingsView({
           </form>
 
           {technicians.length === 0 ? (
-            <div className="p-8 text-center text-xs text-emerald-900/75">{t('set.noTech')}</div>
+            <div className="p-8 text-center text-xs text-slate-500">{t('set.noTech')}</div>
           ) : (
-            <div className="divide-y divide-emerald-200/90">
+            <div className="divide-y divide-slate-100">
               {technicians.map((tech) => (
                 <div key={tech.id} className="px-5 py-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-emerald-950">{tech.name}</p>
-                    <p className="text-xs text-emerald-900/75">
+                    <p className="text-sm font-medium text-slate-900">{tech.name}</p>
+                    <p className="text-xs text-slate-500">
                       <span className="font-mono">{tech.code}</span> · {tech.specialty}
                     </p>
                   </div>
@@ -563,7 +574,7 @@ export function DirectorySettingsView({
                       })
                     }
                     title={t('set.deleteTechTitle')}
-                    className="p-1.5 text-emerald-900/60 hover:text-red-700 hover:bg-red-50 rounded-md"
+                    className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -574,17 +585,17 @@ export function DirectorySettingsView({
         </section>
 
         {/* Suppliers */}
-        <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-emerald-300/80">
-            <h3 className="font-display text-base font-semibold text-emerald-950">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h3 className="font-display text-base font-semibold text-slate-900">
               {t('set.supDirTitle', { n: suppliers.length })}
             </h3>
-            <p className="text-xs text-emerald-900/75 mt-0.5">{t('set.supDirSub')}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{t('set.supDirSub')}</p>
           </div>
 
           <form
             onSubmit={handleAddSupplier}
-            className="p-4 border-b border-emerald-300/70 bg-emerald-200/40 space-y-3"
+            className="p-4 border-b border-slate-200 bg-slate-50 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
@@ -594,12 +605,12 @@ export function DirectorySettingsView({
                 value={supName}
                 onChange={(e) => setSupName(e.target.value)}
                 placeholder={t('set.supNamePlaceholder')}
-                className="px-3 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
               <select
                 value={supCategory}
                 onChange={(e) => setSupCategory(e.target.value)}
-                className="px-2.5 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               >
                 {DEFAULT_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -613,7 +624,7 @@ export function DirectorySettingsView({
                 value={supCity}
                 onChange={(e) => setSupCity(e.target.value)}
                 placeholder={t('set.supCityPlaceholder')}
-                className="px-3 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-600"
+                className="px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
               />
             </div>
             {supError && (
@@ -624,7 +635,7 @@ export function DirectorySettingsView({
             <button
               type="submit"
               disabled={savingSup}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 disabled:opacity-60 rounded-lg"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('set.addSupBtn')}</span>
@@ -632,14 +643,14 @@ export function DirectorySettingsView({
           </form>
 
           {suppliers.length === 0 ? (
-            <div className="p-8 text-center text-xs text-emerald-900/75">{t('set.noSup')}</div>
+            <div className="p-8 text-center text-xs text-slate-500">{t('set.noSup')}</div>
           ) : (
-            <div className="divide-y divide-emerald-200/90">
+            <div className="divide-y divide-slate-100">
               {suppliers.map((s) => (
                 <div key={s.id} className="px-5 py-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-emerald-950">{s.name}</p>
-                    <p className="text-xs text-emerald-900/75">
+                    <p className="text-sm font-medium text-slate-900">{s.name}</p>
+                    <p className="text-xs text-slate-500">
                       {tCat(s.category)}
                       {s.city ? ` · ${s.city}` : ''}
                     </p>
@@ -656,7 +667,7 @@ export function DirectorySettingsView({
                       })
                     }
                     title={t('set.deleteSupTitle')}
-                    className="p-1.5 text-emerald-900/60 hover:text-red-700 hover:bg-red-50 rounded-md"
+                    className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -668,15 +679,15 @@ export function DirectorySettingsView({
       </div>
 
       {/* Row 3: Local Data Backup & Restore */}
-      <section className="bg-[#D1FAE5] border border-emerald-300 rounded-xl p-6 space-y-4">
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-emerald-950 flex items-center gap-2">
-              <Database className="w-4 h-4 text-emerald-800 shrink-0" />
+            <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Database className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Sauvegarde &amp; Restauration des données (.json)</span>
             </h2>
-            <p className="text-xs text-emerald-900/75 mt-0.5">
-              Vos stocks, factures, matériels, techniciens et fournisseurs sont enregistrés automatiquement sur cet appareil. Téléchargez une copie de sécurité ou restaurez un fichier sur un autre poste.
+            <p className="text-xs text-slate-500 mt-0.5">
+              Vos stocks, factures, matériels, techniciens et fournisseurs sont enregistrés automatiquement sur le serveur et liés à vos identifiants sur tous vos appareils. Vous pouvez aussi télécharger une copie archive (.json) ou restaurer un fichier à tout moment.
             </p>
           </div>
 
@@ -684,7 +695,7 @@ export function DirectorySettingsView({
             <button
               type="button"
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Télécharger une sauvegarde</span>
@@ -701,7 +712,7 @@ export function DirectorySettingsView({
               type="button"
               disabled={importingBackup}
               onClick={() => backupInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-emerald-950 bg-white hover:bg-emerald-50 border border-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{importingBackup ? 'Restauration…' : 'Restaurer un fichier (.json)'}</span>
@@ -715,7 +726,7 @@ export function DirectorySettingsView({
           </p>
         )}
         {backupSuccess && (
-          <p className="text-xs text-emerald-900 bg-white border border-emerald-400 rounded-lg px-3 py-2 flex items-start gap-1.5">
+          <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-start gap-1.5">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
             <span>{backupSuccess}</span>
           </p>

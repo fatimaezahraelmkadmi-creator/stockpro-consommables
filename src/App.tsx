@@ -21,6 +21,8 @@ import {
   deleteMovementsBatch,
   ensureWorkspaceAccess,
   isDemoMovement,
+  setApiSessionToken,
+  setUnauthorizedSessionHandler,
   subscribeWorkspaceData,
 } from './services/stockService';
 import type {
@@ -113,14 +115,16 @@ function StockProApp() {
     ? `user_${session.username.toLowerCase().replace(/[^a-z0-9]/g, '') || 'admin'}`
     : '';
 
-  // Open workspace immediately once server credentials are verified (no Google popup step)
+  // Open cloud-synced workspace immediately once server credentials are verified (no Google popup step)
   useEffect(() => {
     if (!session) {
+      setApiSessionToken(null);
       setWorkspace(null);
       return;
     }
 
     let cancelled = false;
+    setApiSessionToken(session.token);
     setSyncingWorkspace(true);
     setSyncError(null);
 
@@ -193,6 +197,7 @@ function StockProApp() {
     } else {
       setLogoutNotice(null);
     }
+    setApiSessionToken(null);
     setSession(null);
     setWorkspace(null);
     setProducts([]);
@@ -203,6 +208,7 @@ function StockProApp() {
     setSuppliers([]);
     setEquipments([]);
     setEquipmentLoans([]);
+    demoPurgedRef.current = false;
     setTutorialOpen(false);
     setActiveTab('dashboard');
 
@@ -219,6 +225,16 @@ function StockProApp() {
   }
 
   logoutHandlerRef.current = handleLogout;
+
+  // Return cleanly to login screen whenever the server reports an expired session (HTTP 401)
+  useEffect(() => {
+    setUnauthorizedSessionHandler(() => {
+      void logoutHandlerRef.current('inactivity');
+    });
+    return () => {
+      setUnauthorizedSessionHandler(null);
+    };
+  }, []);
 
   // Enforce automatic sign-out after 5 minutes of inactivity + keep-alive ping while active
   useEffect(() => {
@@ -345,8 +361,11 @@ function StockProApp() {
   const currency = workspace.currency || 'MAD';
 
   return (
-    <ActionGuardProvider sessionToken={session.token}>
-      <div className="min-h-screen bg-white flex">
+    <ActionGuardProvider
+      sessionToken={session.token}
+      onSessionExpired={() => void logoutHandlerRef.current('inactivity')}
+    >
+      <div className="min-h-screen bg-[#F8FAFC] flex">
         {/* Mobile Sidebar Backdrop */}
         {mobileMenuOpen && (
           <div
@@ -357,16 +376,16 @@ function StockProApp() {
 
         {/* Left / Start Sidebar (256px desktop) */}
         <aside
-          className={`fixed inset-y-0 start-0 z-50 w-64 bg-[#064E3B] text-emerald-100 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 no-print ${
+          className={`fixed inset-y-0 start-0 z-50 w-64 bg-[#0F172A] text-slate-300 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 no-print ${
             mobileMenuOpen ? 'translate-x-0' : isRtl ? 'translate-x-full' : '-translate-x-full'
           }`}
         >
-          <div className="relative py-4 px-4 border-b border-emerald-800 flex items-center justify-center">
+          <div className="relative py-4 px-4 border-b border-slate-800 flex items-center justify-center">
             <ToyotaBrandMark size="sm" />
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden absolute top-3 end-3 p-1 text-emerald-200 hover:text-white"
+              className="lg:hidden absolute top-3 end-3 p-1 text-slate-400 hover:text-white"
             >
               <X className="w-5 h-5" />
             </button>
@@ -388,8 +407,8 @@ function StockProApp() {
                   }}
                   className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-emerald-100/90 hover:bg-emerald-900/70 hover:text-white'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -399,7 +418,7 @@ function StockProApp() {
                   {showLowBadge && (
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
-                        active ? 'text-white' : 'text-amber-300'
+                        active ? 'text-white' : 'text-amber-400'
                       }`}
                     >
                       {lowStockCount}
@@ -408,7 +427,7 @@ function StockProApp() {
                   {showLoansBadge && (
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
-                        active ? 'text-white' : 'text-amber-300'
+                        active ? 'text-white' : 'text-amber-400'
                       }`}
                     >
                       {activeEquipmentLoansCount}
@@ -428,8 +447,8 @@ function StockProApp() {
               }}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
                 tutorialOpen
-                  ? 'bg-[#D1FAE5] text-emerald-950'
-                  : 'bg-emerald-800/80 text-white hover:bg-emerald-700 border border-emerald-600/60'
+                  ? 'bg-blue-50 text-blue-900'
+                  : 'bg-slate-800/90 text-white hover:bg-slate-700 border border-slate-700'
               }`}
             >
               <PlayCircle className="w-4 h-4 shrink-0" />
@@ -437,17 +456,17 @@ function StockProApp() {
             </button>
           </div>
 
-          <div className="p-4 border-t border-emerald-800 space-y-3">
+          <div className="p-4 border-t border-slate-800 space-y-3">
             <div className="text-xs">
               <p className="font-medium text-white truncate">{workspace.companyName}</p>
-              <p className="text-emerald-200/80 mt-0.5 truncate">
-                {t('shell.account')} : <span className="font-mono text-emerald-50">{session.username}</span>
+              <p className="text-slate-400 mt-0.5 truncate">
+                {t('shell.account')} : <span className="font-mono text-slate-200">{session.username}</span>
               </p>
             </div>
             <button
               type="button"
               onClick={() => void handleLogout('manual')}
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-50 bg-emerald-900/80 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{t('shell.lock')}</span>
@@ -535,7 +554,7 @@ function StockProApp() {
             )}
 
             {/* Top Bar Contract */}
-            <header className="h-16 bg-white/95 backdrop-blur-xs border-b border-emerald-200 px-4 sm:px-6 flex items-center justify-between gap-3">
+            <header className="h-16 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -573,7 +592,7 @@ function StockProApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('quick-move')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#064E3B] hover:bg-emerald-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>{t('nav.quickMove')}</span>
@@ -687,6 +706,7 @@ function StockProApp() {
                 sessionToken={session.token}
                 technicians={technicians}
                 suppliers={suppliers}
+                onSessionExpired={() => void logoutHandlerRef.current('inactivity')}
               />
             )}
           </main>

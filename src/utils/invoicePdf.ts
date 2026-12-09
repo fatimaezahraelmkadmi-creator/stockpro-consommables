@@ -109,9 +109,9 @@ export function downloadTechnicianInvoicePdf({
   const statusText = invoice.status === 'PAID' ? labels.statusConfirmed : labels.statusBilled;
 
   // 1. Top Corporate Header Banner
-  doc.setFillColor(6, 78, 59); // #064E3B dark emerald
+  doc.setFillColor(15, 23, 42); // #0F172A slate-900
   doc.rect(0, 0, pageWidth, 34, 'F');
-  doc.setFillColor(16, 185, 129); // emerald-500 accent strip
+  doc.setFillColor(37, 99, 235); // #2563EB blue-600 accent strip
   doc.rect(0, 34, pageWidth, 1.8, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -250,7 +250,7 @@ export function downloadTechnicianInvoicePdf({
     body: tableRows,
     theme: 'striped',
     headStyles: {
-      fillColor: [6, 78, 59],
+      fillColor: [15, 23, 42],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
       fontSize: 8.5,
