@@ -99,8 +99,8 @@ export function LanguageSwitcher({
     <div
       className={`inline-flex items-center rounded-lg border p-0.5 text-xs ${
         variant === 'dark'
-          ? 'bg-slate-800/80 border-slate-700'
-          : 'bg-slate-100 border-slate-200'
+          ? 'bg-[#092763]/80 border-white/15'
+          : 'bg-white/90 border-[#D6E2F0]'
       }`}
       role="group"
       aria-label={t('common.language')}
@@ -113,14 +113,12 @@ export function LanguageSwitcher({
             type="button"
             onClick={() => setLang(opt.code)}
             title={opt.label}
-            className={`px-2 py-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+            className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
               active
-                ? variant === 'dark'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-[#E11D2E] text-white shadow-xs'
                 : variant === 'dark'
-                  ? 'text-slate-300 hover:text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'text-blue-200 hover:text-white'
+                  : 'text-[#5A6E8C] hover:text-[#0B2559]'
             }`}
           >
             {opt.shortLabel}

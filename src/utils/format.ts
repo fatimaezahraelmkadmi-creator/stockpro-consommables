@@ -138,7 +138,10 @@ export function getRecentMonthKeys(count = 12): string[] {
 
 export function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
   const escapeCell = (val: string | number): string => {
-    const str = String(val ?? '');
+    let str = String(val ?? '');
+    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (/[;"\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

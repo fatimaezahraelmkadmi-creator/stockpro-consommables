@@ -101,7 +101,8 @@ function saveStoredPasswordHash(record: StoredPasswordHash): void {
 
 const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes of inactivity
 const revokedTokens = new Map<string, number>();
-const sessionLastActivity = new Map<string, number>();
+const revokedJtis = new Map<string, number>();
+const sessionLastActivity = new Map<string, { lastSeen: number; exp: number }>();
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function scryptHash(secret: string, salt: string): string {
@@ -165,9 +166,17 @@ interface SessionPayload {
 }
 
 function pruneExpiredState(now: number): void {
-  for (const [jti, lastSeen] of sessionLastActivity.entries()) {
-    if (now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+  for (const [jti, info] of sessionLastActivity.entries()) {
+    if (now > info.exp) {
       sessionLastActivity.delete(jti);
+    } else if (now - info.lastSeen > INACTIVITY_TIMEOUT_MS) {
+      sessionLastActivity.delete(jti);
+      revokedJtis.set(jti, info.exp);
+    }
+  }
+  for (const [jti, exp] of revokedJtis.entries()) {
+    if (now > exp) {
+      revokedJtis.delete(jti);
     }
   }
   for (const [tok, exp] of revokedTokens.entries()) {
@@ -193,7 +202,7 @@ function signSessionToken(username: string, workspaceId: string): { token: strin
     exp: expiresAt,
     jti,
   };
-  sessionLastActivity.set(jti, now);
+  sessionLastActivity.set(jti, { lastSeen: now, exp: expiresAt });
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
   return { token: `${encoded}.${sig}`, expiresAt };
@@ -209,18 +218,21 @@ function verifySessionToken(token: string): SessionPayload | null {
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (!payload.sub || !payload.wid || typeof payload.exp !== 'number' || !payload.jti) return null;
+    if (!/^[a-z0-9_]{1,64}$/.test(payload.wid)) return null;
+    if (revokedJtis.has(payload.jti)) return null;
     const now = Date.now();
     if (now > payload.exp) {
       sessionLastActivity.delete(payload.jti);
       return null;
     }
-    const lastSeen = sessionLastActivity.get(payload.jti);
-    if (lastSeen !== undefined && now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+    const activity = sessionLastActivity.get(payload.jti);
+    if (activity && now - activity.lastSeen > INACTIVITY_TIMEOUT_MS) {
       sessionLastActivity.delete(payload.jti);
+      revokedJtis.set(payload.jti, payload.exp);
       revokedTokens.set(token, payload.exp);
       return null;
     }
-    sessionLastActivity.set(payload.jti, now);
+    sessionLastActivity.set(payload.jti, { lastSeen: now, exp: payload.exp });
     return payload;
   } catch {
     return null;
@@ -245,6 +257,10 @@ function checkRateLimit(ip: string): boolean {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use('/api/auth', express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -258,7 +274,10 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { username?: unknown; password?: unknown };
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as { username?: unknown; password?: unknown })
+        : {};
     const username = typeof body.username === 'string' ? body.username.trim().toUpperCase() : '';
     const password = typeof body.password === 'string' ? body.password.trim() : '';
 
@@ -329,7 +348,10 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { password?: unknown };
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as { password?: unknown })
+        : {};
     const password = typeof body.password === 'string' ? body.password.trim() : '';
     if (!password || password.length > 128) {
       res.status(400).json({ error: 'Veuillez saisir le mot de passe.' });
@@ -359,7 +381,10 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { currentPassword?: unknown; newPassword?: unknown };
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as { currentPassword?: unknown; newPassword?: unknown })
+        : {};
     const currentPassword =
       typeof body.currentPassword === 'string' ? body.currentPassword.trim() : '';
     const newPassword = typeof body.newPassword === 'string' ? body.newPassword.trim() : '';
@@ -406,10 +431,12 @@ async function startServer() {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (token) {
       const payload = verifySessionToken(token);
+      const exp = payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000;
       if (payload?.jti) {
         sessionLastActivity.delete(payload.jti);
+        revokedJtis.set(payload.jti, exp);
       }
-      revokedTokens.set(token, payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000);
+      revokedTokens.set(token, exp);
     }
     res.json({ ok: true });
   });
@@ -443,12 +470,21 @@ async function startServer() {
       'equipmentLoans',
     ] as const;
     for (const key of requiredArrays) {
-      if (!Array.isArray(obj[key])) return null;
+      const arr = obj[key];
+      if (!Array.isArray(arr)) return null;
+      if (arr.some((item) => !item || typeof item !== 'object' || Array.isArray(item))) {
+        return null;
+      }
     }
     const wsObj = obj.workspace as Record<string, unknown>;
+    const safeWs: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(wsObj)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      safeWs[k] = v;
+    }
     return {
       workspace: {
-        ...wsObj,
+        ...safeWs,
         id: enforcedWorkspaceId,
         workspaceId: enforcedWorkspaceId,
       },
@@ -519,8 +555,11 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { data?: unknown };
-    const validated = validateWorkspacePayload(body?.data, payload.wid);
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as { data?: unknown })
+        : {};
+    const validated = validateWorkspacePayload(body.data, payload.wid);
     if (!validated) {
       res.status(400).json({ error: 'Structure de données de l’espace invalide.' });
       return;

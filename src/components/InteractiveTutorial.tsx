@@ -38,9 +38,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     duration: '0:00 – 0:35',
     screenLabel: 'Tableau de bord & Bandeau supérieur',
     visualAction:
-      'Montrer l’écran principal après connexion, le menu vert à gauche, puis pointer la bannière rouge en haut si un article est en rupture ou sous son seuil.',
+      'Montrer l’écran principal après connexion, le menu bleu marine à gauche, puis pointer la bannière rouge en haut si un article est en rupture ou sous son seuil.',
     highlights: [
-      'Menu de navigation vert foncé à gauche pour accéder aux 9 modules',
+      'Menu de navigation bleu marine à gauche pour accéder aux 9 modules',
       'Bannière rouge permanente en haut dès qu’un article atteint son seuil bas',
       'Bouton « Réapprovisionner » direct dans la bannière, qui disparaît uniquement après réapprovisionnement',
     ],
@@ -236,6 +236,16 @@ export function buildFullScriptText(): string {
   return `${header}\n${body}`;
 }
 
+function sanitizePdfText(value: string): string {
+  return String(value ?? '')
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[—–]/g, '-')
+    .replace(/…/g, '...')
+    .replace(/·/g, '|');
+}
+
 function downloadScriptPdf() {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -245,15 +255,21 @@ function downloadScriptPdf() {
   let y = 18;
 
   // Header band
-  doc.setFillColor(6, 78, 59);
+  doc.setFillColor(14, 52, 130); // Royal Navy Blue
   doc.rect(0, 0, pageWidth, 28, 'F');
+  doc.setFillColor(225, 29, 46); // Toyota Crimson Red accent strip
+  doc.rect(0, 28, pageWidth, 1.5, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text('Script Tutoriel Vidéo — StockPro Consommables', margin, 13);
+  doc.text(sanitizePdfText('Script Tutoriel Vidéo — StockPro Consommables'), margin, 13);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.text('TOYOTA DU MAROC AGADIR  ·  Guide complet en français (10 scènes · ~6 min 30)', margin, 21);
+  doc.text(
+    sanitizePdfText('TOYOTA DU MAROC AGADIR  ·  Guide complet en français (10 scènes · ~6 min 30)'),
+    margin,
+    21
+  );
 
   y = 38;
 
@@ -268,39 +284,39 @@ function downloadScriptPdf() {
     ensureSpace(46);
 
     // Scene title banner
-    doc.setFillColor(209, 250, 229);
-    doc.setDrawColor(110, 231, 183);
+    doc.setFillColor(235, 242, 252);
+    doc.setDrawColor(191, 219, 254);
     doc.roundedRect(margin, y - 5, maxWidth, 10, 2, 2, 'FD');
 
-    doc.setTextColor(6, 78, 59);
+    doc.setTextColor(11, 37, 89);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
-    doc.text(`Scène ${step.number} — ${step.title}`, margin + 3, y + 1.5);
+    doc.text(sanitizePdfText(`Scène ${step.number} — ${step.title}`), margin + 3, y + 1.5);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
-    doc.text(step.duration, pageWidth - margin - 3, y + 1.5, { align: 'right' });
+    doc.text(sanitizePdfText(step.duration), pageWidth - margin - 3, y + 1.5, { align: 'right' });
 
     y += 10;
 
     // Screen + Visual action
-    doc.setTextColor(6, 95, 70);
+    doc.setTextColor(21, 71, 168);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    doc.text(`Écran : ${step.screenLabel}`, margin, y);
+    doc.text(sanitizePdfText(`Écran : ${step.screenLabel}`), margin, y);
     y += 4.5;
 
     doc.setFont('helvetica', 'italic');
-    doc.setTextColor(71, 85, 105);
-    const actionLines = doc.splitTextToSize(`Action : ${step.visualAction}`, maxWidth);
+    doc.setTextColor(71, 91, 122);
+    const actionLines = doc.splitTextToSize(sanitizePdfText(`Action : ${step.visualAction}`), maxWidth);
     ensureSpace(actionLines.length * 4.2 + 8);
     doc.text(actionLines, margin, y);
     y += actionLines.length * 4.2 + 2;
 
     // Voiceover text
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(11, 37, 89);
     doc.setFontSize(9.5);
-    const narrationLines = doc.splitTextToSize(`« ${step.narration} »`, maxWidth);
+    const narrationLines = doc.splitTextToSize(sanitizePdfText(`« ${step.narration} »`), maxWidth);
     ensureSpace(narrationLines.length * 4.6 + 8);
     doc.text(narrationLines, margin, y);
     y += narrationLines.length * 4.6 + 5;
@@ -492,16 +508,16 @@ export function InteractiveTutorial({
   // MODE 2: Full Scene-by-Scene Script Modal
   if (mode === 'script') {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
-        <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-          <div className="px-6 py-4 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-3">
+      <div className="fixed inset-0 z-50 bg-[#08225A]/55 flex items-center justify-center p-4 no-print">
+        <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="px-6 py-4 bg-brand-royal text-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <FileText className="w-5 h-5 text-blue-400 shrink-0" />
+              <FileText className="w-5 h-5 text-[#93C5FD] shrink-0" />
               <div className="min-w-0">
                 <h2 className="font-display text-base font-semibold truncate">
                   Script vidéo complet en français (10 scènes)
                 </h2>
-                <p className="text-xs text-slate-300">
+                <p className="text-xs text-[#C7DCF8]">
                   Durée estimée : ~6 min 30 · Prêt à enregistrer sur Loom, OBS ou PowerPoint
                 </p>
               </div>
@@ -511,16 +527,16 @@ export function InteractiveTutorial({
               <button
                 type="button"
                 onClick={() => setMode('tour')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white hover:bg-white rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B2559] bg-white hover:bg-[#EBF2FC] rounded-lg transition-colors whitespace-nowrap"
               >
-                <Play className="w-3.5 h-3.5" />
+                <Play className="w-3.5 h-3.5 text-[#E11D2E]" />
                 <span>Visite guidée</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Fermer"
-                className="p-1.5 text-slate-300 hover:text-white rounded-lg"
+                className="p-1.5 text-[#C7DCF8] hover:text-white rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -528,15 +544,15 @@ export function InteractiveTutorial({
           </div>
 
           {/* Action Toolbar */}
-          <div className="px-6 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-600">
+          <div className="px-6 py-3 bg-[#F4F7FC] border-b border-[#D6E2F0] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-[#475B7A]">
               Cliquez sur une scène pour ouvrir directement l’écran correspondant dans l’application.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyScript}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg whitespace-nowrap"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Script copié' : 'Copier le script'}</span>
@@ -544,7 +560,7 @@ export function InteractiveTutorial({
               <button
                 type="button"
                 onClick={handleDownloadTxt}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Télécharger (.txt)</span>
@@ -552,7 +568,7 @@ export function InteractiveTutorial({
               <button
                 type="button"
                 onClick={downloadScriptPdf}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Télécharger PDF</span>
@@ -561,23 +577,23 @@ export function InteractiveTutorial({
           </div>
 
           {/* Script Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-white">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-[#F4F7FC]">
             {TUTORIAL_STEPS.map((step, idx) => (
               <div
                 key={step.id}
-                className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5"
+                className="bg-white border border-[#D6E2F0] rounded-xl p-4 space-y-2.5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EBF1F8] pb-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono text-xs font-semibold text-white bg-blue-600 px-2 py-0.5 rounded-md tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-white bg-[#1547A8] px-2 py-0.5 rounded-md tabular-nums">
                       Scène {step.number}
                     </span>
-                    <h3 className="font-display text-sm font-semibold text-slate-900">
+                    <h3 className="font-display text-sm font-semibold text-[#0B2559]">
                       {step.title}
                     </h3>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs text-slate-500 tabular-nums">
+                    <span className="font-mono text-xs text-[#5A6E8C] tabular-nums">
                       {step.duration}
                     </span>
                     <button
@@ -587,25 +603,25 @@ export function InteractiveTutorial({
                         setMode('tour');
                         onNavigate(step.tab);
                       }}
-                      className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+                      className="text-xs font-semibold text-[#1547A8] hover:underline whitespace-nowrap"
                     >
                       Voir cet écran
                     </button>
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-600 space-y-1">
+                <div className="text-xs text-[#475B7A] space-y-1">
                   <p>
-                    <span className="font-semibold text-slate-900">Écran :</span>{' '}
+                    <span className="font-semibold text-[#0B2559]">Écran :</span>{' '}
                     {step.screenLabel}
                   </p>
                   <p>
-                    <span className="font-semibold text-slate-900">À montrer :</span>{' '}
+                    <span className="font-semibold text-[#0B2559]">À montrer :</span>{' '}
                     {step.visualAction}
                   </p>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-lg p-3 text-sm text-slate-900 leading-relaxed">
+                <div className="bg-[#F4F7FC] border border-[#D6E2F0] rounded-lg p-3 text-sm text-[#0B2559] leading-relaxed">
                   « {step.narration} »
                 </div>
               </div>
@@ -623,12 +639,12 @@ export function InteractiveTutorial({
     <div
       role="dialog"
       aria-label="Tutoriel interactif StockPro"
-      className="fixed bottom-4 end-4 start-4 lg:start-auto lg:w-[540px] z-50 bg-white border-2 border-blue-600 rounded-xl shadow-2xl overflow-hidden no-print"
+      className="fixed bottom-4 end-4 start-4 lg:start-auto lg:w-[540px] z-50 bg-white border-2 border-[#1B57C4] rounded-xl shadow-2xl overflow-hidden no-print"
     >
-      {/* Top Dark Emerald Header */}
-      <div className="px-4 py-3 bg-[#0F172A] text-white flex items-center justify-between gap-2">
+      {/* Top Royal Navy Header */}
+      <div className="px-4 py-3 bg-brand-royal text-white flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <BookOpen className="w-4 h-4 text-blue-400 shrink-0" />
+          <BookOpen className="w-4 h-4 text-[#93C5FD] shrink-0" />
           <span className="font-display text-sm font-semibold truncate">
             Tutoriel interactif · Étape {stepIndex + 1}/{TUTORIAL_STEPS.length}
           </span>
@@ -642,9 +658,9 @@ export function InteractiveTutorial({
               setAutoPlaying(false);
               setMode('script');
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-900 bg-white hover:bg-white rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#0B2559] bg-white hover:bg-[#EBF2FC] rounded-md transition-colors whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5 text-[#1547A8]" />
             <span>Script vidéo</span>
           </button>
           <button
@@ -655,7 +671,7 @@ export function InteractiveTutorial({
               onClose();
             }}
             aria-label="Fermer le tutoriel"
-            className="p-1 text-slate-300 hover:text-white rounded-md"
+            className="p-1 text-[#C7DCF8] hover:text-white rounded-md"
           >
             <X className="w-4 h-4" />
           </button>
@@ -663,9 +679,9 @@ export function InteractiveTutorial({
       </div>
 
       {/* Progress Line */}
-      <div className="h-1 bg-slate-100">
+      <div className="h-1 bg-[#EDF2FA]">
         <div
-          className="h-full bg-blue-600 transition-all duration-200"
+          className="h-full bg-[#E11D2E] transition-all duration-200"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -674,10 +690,10 @@ export function InteractiveTutorial({
       <div className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-[#5A6E8C]">
               {currentStep.screenLabel} · {currentStep.duration}
             </p>
-            <h3 className="font-display text-base font-semibold text-slate-900 mt-0.5">
+            <h3 className="font-display text-base font-semibold text-[#0B2559] mt-0.5">
               {currentStep.number}. {currentStep.title}
             </h3>
           </div>
@@ -686,24 +702,24 @@ export function InteractiveTutorial({
               type="button"
               onClick={handleSpeakOnce}
               title="Lire l'explication à voix haute"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg shrink-0"
             >
-              <Volume2 className="w-3.5 h-3.5 text-blue-700" />
+              <Volume2 className="w-3.5 h-3.5 text-[#1547A8]" />
               <span>Écouter</span>
             </button>
           )}
         </div>
 
         {/* Spoken Caption Box */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 text-sm text-slate-900 leading-relaxed max-h-32 overflow-y-auto">
+        <div className="bg-[#F4F7FC] border border-[#D6E2F0] rounded-lg p-3 text-sm text-[#0B2559] leading-relaxed max-h-32 overflow-y-auto">
           {currentStep.narration}
         </div>
 
         {/* Key Points */}
-        <ul className="space-y-1 text-xs text-slate-900">
+        <ul className="space-y-1 text-xs text-[#1E3A6E]">
           {currentStep.highlights.map((item) => (
             <li key={item} className="flex items-start gap-2">
-              <span className="text-blue-700 font-bold leading-snug">•</span>
+              <span className="text-[#E11D2E] font-bold leading-snug">•</span>
               <span className="leading-snug">{item}</span>
             </li>
           ))}
@@ -719,8 +735,8 @@ export function InteractiveTutorial({
               title={`${step.number}. ${step.title}`}
               className={`w-7 h-7 rounded-md font-mono text-xs font-semibold transition-colors tabular-nums ${
                 idx === stepIndex
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-slate-900 border border-slate-200 hover:bg-slate-100'
+                  ? 'bg-[#E11D2E] text-white'
+                  : 'bg-white text-[#0B2559] border border-[#CBD8EA] hover:bg-[#EBF2FC]'
               }`}
             >
               {step.number}
@@ -729,12 +745,12 @@ export function InteractiveTutorial({
         </div>
 
         {/* Playback & Navigation Controls */}
-        <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="pt-2 border-t border-[#D6E2F0] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleToggleAutoPlay}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg transition-colors whitespace-nowrap"
             >
               {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               <span>{autoPlaying ? 'Pause' : 'Lecture auto'}</span>
@@ -746,19 +762,19 @@ export function InteractiveTutorial({
                   type="button"
                   onClick={() => setVoiceEnabled((v) => !v)}
                   title={voiceEnabled ? 'Couper la voix' : 'Activer la voix française'}
-                  className="p-2 text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                  className="p-2 text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg"
                 >
                   {voiceEnabled ? (
-                    <Volume2 className="w-4 h-4 text-blue-700" />
+                    <Volume2 className="w-4 h-4 text-[#1547A8]" />
                   ) : (
-                    <VolumeX className="w-4 h-4 text-slate-400" />
+                    <VolumeX className="w-4 h-4 text-[#7A8EA8]" />
                   )}
                 </button>
                 <select
                   aria-label="Vitesse de la voix"
                   value={speechRate}
                   onChange={(e) => setSpeechRate(Number(e.target.value))}
-                  className="px-2 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600"
+                  className="px-2 py-1.5 text-xs font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 >
                   <option value={0.9}>0.9x</option>
                   <option value={1}>1.0x</option>
@@ -775,7 +791,7 @@ export function InteractiveTutorial({
                 setStepIndex(0);
               }}
               title="Recommencer au début"
-              className="p-2 text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+              className="p-2 text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -786,7 +802,7 @@ export function InteractiveTutorial({
               type="button"
               disabled={stepIndex === 0}
               onClick={() => handleSelectStep(Math.max(0, stepIndex - 1))}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-45 rounded-lg whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] disabled:opacity-45 rounded-lg whitespace-nowrap"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Précédent</span>
@@ -797,7 +813,7 @@ export function InteractiveTutorial({
               onClick={() =>
                 handleSelectStep(Math.min(TUTORIAL_STEPS.length - 1, stepIndex + 1))
               }
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-45 rounded-lg whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] disabled:opacity-45 rounded-lg whitespace-nowrap"
             >
               <span>Suivant</span>
               <ChevronRight className="w-3.5 h-3.5" />

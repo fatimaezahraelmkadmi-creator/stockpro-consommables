@@ -84,13 +84,15 @@ function getLinePackSize(line: DraftLine): number {
 }
 
 function getLineBaseQty(line: DraftLine): number {
-  const raw = Number(line.quantity) || 0;
+  const num = Number(line.quantity);
+  const raw = Number.isFinite(num) && num > 0 ? num : 0;
   const packSize = getLinePackSize(line);
   return line.inputMode === 'PACK' && packSize > 1 ? raw * packSize : raw;
 }
 
 function getLineBaseUnitPrice(line: DraftLine): number {
-  const rawPrice = Math.max(0, Number(line.unitPrice) || 0);
+  const num = Number(line.unitPrice);
+  const rawPrice = Number.isFinite(num) && num > 0 ? num : 0;
   const packSize = getLinePackSize(line);
   return line.inputMode === 'PACK' && packSize > 1
     ? Math.round((rawPrice / packSize) * 10000) / 10000
@@ -312,10 +314,13 @@ export function SupplierInvoicesView({
 
   const draftTotal = useMemo(
     () =>
-      lines.reduce(
-        (sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0),
-        0
-      ),
+      lines.reduce((sum, l) => {
+        const q = Number(l.quantity);
+        const p = Number(l.unitPrice);
+        const safeQ = Number.isFinite(q) && q > 0 ? q : 0;
+        const safeP = Number.isFinite(p) && p > 0 ? p : 0;
+        return sum + safeQ * safeP;
+      }, 0),
     [lines]
   );
 
@@ -443,22 +448,23 @@ export function SupplierInvoicesView({
 
   return (
     <div className="space-y-5">
+      <div className={previewInvoice ? 'space-y-5 no-print' : 'space-y-5'}>
       {/* Header toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-[#D6E2F0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#7A8EA8] absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('supInv.searchPlaceholder')}
-              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+              className="w-full ps-9 pe-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
             />
           </div>
-          <div className="hidden md:block text-xs text-slate-600 tabular-nums">
+          <div className="hidden md:block text-xs text-[#475B7A] tabular-nums">
             {t('common.invoicesCount', { n: filtered.length })} · {t('common.total')}{' '}
-            <span className="font-mono font-semibold text-slate-900">
+            <span className="font-mono font-semibold text-[#0B2559]">
               {formatMoney(totalSpent, currency, lang)}
             </span>
           </div>
@@ -467,7 +473,7 @@ export function SupplierInvoicesView({
         <button
           type="button"
           onClick={openNewBuilder}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
+          className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg transition-colors whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>{t('supInv.newBtn')}</span>
@@ -476,15 +482,15 @@ export function SupplierInvoicesView({
 
       {/* New Supplier Invoice Builder */}
       {showBuilder && (
-        <section className="bg-white border border-slate-200 rounded-xl">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <section className="bg-white border border-[#D6E2F0] rounded-xl">
+          <div className="px-6 py-4 border-b border-[#D6E2F0] flex items-center justify-between">
             <div>
-              <h2 className="font-display text-base font-semibold text-slate-900">
+              <h2 className="font-display text-base font-semibold text-[#0B2559]">
                 {editingInvoice
                   ? t('supInv.editTitle', { no: editingInvoice.invoiceNumber })
                   : t('supInv.builderTitle')}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#5A6E8C] mt-0.5">
                 {editingInvoice ? t('supInv.editSub') : t('supInv.builderSub')}
               </p>
             </div>
@@ -494,7 +500,7 @@ export function SupplierInvoicesView({
                 setShowBuilder(false);
                 setEditingInvoice(null);
               }}
-              className="p-1 text-slate-500 hover:text-slate-900"
+              className="p-1 text-[#5A6E8C] hover:text-[#0B2559]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -502,25 +508,25 @@ export function SupplierInvoicesView({
 
           <form onSubmit={handleSubmit} className="p-6 space-y-5">
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#C81425]">
                 {error}
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">{t('supInv.fieldInvoiceNo')}</label>
+                <label className="block text-xs font-medium text-[#1E3A6E]">{t('supInv.fieldInvoiceNo')}</label>
                 <input
                   type="text"
                   required
                   maxLength={FIELD_LIMITS.invoiceNumber}
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">{t('supInv.fieldSupplier')}</label>
+                <label className="block text-xs font-medium text-[#1E3A6E]">{t('supInv.fieldSupplier')}</label>
                 <input
                   type="text"
                   required
@@ -529,7 +535,7 @@ export function SupplierInvoicesView({
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder={t('supInv.fieldSupplierPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
                 <datalist id="sup-inv-suppliers">
                   {suppliers.map((s) => (
@@ -538,21 +544,21 @@ export function SupplierInvoicesView({
                 </datalist>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">{t('supInv.fieldInvoiceDate')}</label>
+                <label className="block text-xs font-medium text-[#1E3A6E]">{t('supInv.fieldInvoiceDate')}</label>
                 <input
                   type="date"
                   required
                   value={invoiceDate}
                   onChange={(e) => setInvoiceDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">{t('supInv.fieldPaymentStatus')}</label>
+                <label className="block text-xs font-medium text-[#1E3A6E]">{t('supInv.fieldPaymentStatus')}</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'VALIDATED' | 'PAID')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 >
                   <option value="VALIDATED">{t('supInv.statusValidatedOpt')}</option>
                   <option value="PAID">{t('supInv.statusPaidOpt')}</option>
@@ -563,13 +569,13 @@ export function SupplierInvoicesView({
             {/* Line items with manual typing + interactive selection list */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-900">
+                <label className="text-xs font-semibold text-[#0B2559]">
                   {t('supInv.linesHeader', { n: products.length })}
                 </label>
                 <button
                   type="button"
                   onClick={addLine}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-700"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#1547A8] hover:text-[#0B2559]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{t('supInv.addLine')}</span>
@@ -586,7 +592,11 @@ export function SupplierInvoicesView({
                   const hasPack = packSize > 1;
                   const baseQty = getLineBaseQty(line);
                   const baseUnitPrice = getLineBaseUnitPrice(line);
-                  const subTotal = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0);
+                  const lineQtyNum = Number(line.quantity);
+                  const linePriceNum = Number(line.unitPrice);
+                  const subTotal =
+                    (Number.isFinite(lineQtyNum) && lineQtyNum > 0 ? lineQtyNum : 0) *
+                    (Number.isFinite(linePriceNum) && linePriceNum > 0 ? linePriceNum : 0);
                   const queryText = line.productName.trim().toLowerCase();
                   const suggestions = products.filter(
                     (p) =>
@@ -599,12 +609,12 @@ export function SupplierInvoicesView({
                   return (
                     <div
                       key={line.key}
-                      className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-3"
+                      className="p-3.5 rounded-lg border border-[#D6E2F0] bg-[#F4F7FC] space-y-3"
                     >
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                         {/* Manual input + selection list combobox */}
                         <div className="md:col-span-4 relative space-y-1">
-                          <label className="block text-[11px] font-medium text-slate-500">
+                          <label className="block text-[11px] font-medium text-[#475B7A]">
                             {t('supInv.articleLabel', { n: index + 1 })}
                           </label>
                           <div className="relative">
@@ -626,7 +636,7 @@ export function SupplierInvoicesView({
                                 setOpenDropdownKey(line.key);
                               }}
                               placeholder={t('supInv.articlePlaceholder')}
-                              className="w-full ps-3 pe-9 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                              className="w-full ps-3 pe-9 py-2 text-sm bg-white border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:outline-none focus:border-[#1B57C4]"
                             />
                             <button
                               type="button"
@@ -636,7 +646,7 @@ export function SupplierInvoicesView({
                                 setOpenDropdownKey(dropdownOpen ? null : line.key);
                               }}
                               aria-label={t('supInv.showListAria')}
-                              className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                              className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-[#7A8EA8] hover:text-[#0B2559]"
                             >
                               <ChevronDown className="w-4 h-4" />
                             </button>
@@ -644,7 +654,7 @@ export function SupplierInvoicesView({
 
                           {/* Selection list dropdown */}
                           {dropdownOpen && products.length > 0 && (
-                            <div className="absolute inset-x-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
+                            <div className="absolute inset-x-0 top-full mt-1 z-30 bg-white border border-[#CBD8EA] rounded-lg shadow-lg max-h-52 overflow-y-auto divide-y divide-[#EBF1F8]">
                               {suggestions.length > 0 ? (
                                 suggestions.map((p) => {
                                   const pPack = formatPackBreakdown(
@@ -661,13 +671,13 @@ export function SupplierInvoicesView({
                                         e.preventDefault();
                                         handleSelectExistingProduct(line.key, p);
                                       }}
-                                      className="w-full text-start px-3 py-2 hover:bg-blue-50/70 transition-colors flex items-center justify-between gap-2"
+                                      className="w-full text-start px-3 py-2 hover:bg-[#EBF2FC] transition-colors flex items-center justify-between gap-2"
                                     >
                                       <div className="min-w-0">
-                                        <p className="text-sm font-medium text-slate-900 truncate">
+                                        <p className="text-sm font-medium text-[#0B2559] truncate">
                                           {p.name}
                                         </p>
-                                        <p className="text-[11px] text-slate-500 font-mono">
+                                        <p className="text-[11px] text-[#5A6E8C] font-mono">
                                           {p.sku} · {tCat(p.category)}
                                           {(p.unitsPerPack ?? 1) > 1
                                             ? ` · 1 ${tUnit(p.packUnit || 'Boîte')} = ${Math.round(p.unitsPerPack ?? 1)}`
@@ -675,11 +685,11 @@ export function SupplierInvoicesView({
                                         </p>
                                       </div>
                                       <div className="text-end shrink-0">
-                                        <span className="text-xs font-mono text-slate-600 tabular-nums">
+                                        <span className="text-xs font-mono text-[#475B7A] tabular-nums">
                                           {formatQty(p.currentStock, lang)} {tUnit(p.unit)}
                                         </span>
                                         {pPack && (
-                                          <p className="text-[10px] font-mono text-blue-700">
+                                          <p className="text-[10px] font-mono text-[#1547A8]">
                                             {pPack}
                                           </p>
                                         )}
@@ -688,7 +698,7 @@ export function SupplierInvoicesView({
                                   );
                                 })
                               ) : (
-                                <div className="px-3 py-2.5 text-xs text-slate-500">
+                                <div className="px-3 py-2.5 text-xs text-[#5A6E8C]">
                                   {t('supInv.noMatchCreate', { name: line.productName.trim() })}
                                 </div>
                               )}
@@ -697,7 +707,7 @@ export function SupplierInvoicesView({
 
                           {/* Status line under article input */}
                           {matchedProduct ? (
-                            <p className="text-[11px] text-blue-600 tabular-nums">
+                            <p className="text-[11px] text-[#1547A8] tabular-nums">
                               {t('supInv.existingStatus', {
                                 sku: matchedProduct.sku,
                                 cur: formatQty(matchedProduct.currentStock, lang),
@@ -713,7 +723,7 @@ export function SupplierInvoicesView({
                               })}
                             </p>
                           ) : isNewManual ? (
-                            <p className="text-[11px] text-blue-700">
+                            <p className="text-[11px] text-[#1547A8]">
                               {t('supInv.newManualStatus')}
                             </p>
                           ) : null}
@@ -721,7 +731,7 @@ export function SupplierInvoicesView({
 
                         {/* Quantity + Unit/Pack selector */}
                         <div className="md:col-span-3 space-y-1">
-                          <label className="block text-[11px] font-medium text-slate-500">
+                          <label className="block text-[11px] font-medium text-[#475B7A]">
                             {t('supInv.qtyPlus')}
                           </label>
                           <div className="flex items-center gap-1.5">
@@ -734,7 +744,7 @@ export function SupplierInvoicesView({
                               onChange={(e) =>
                                 updateLine(line.key, { quantity: Number(e.target.value) })
                               }
-                              className="w-full px-3 py-2 text-end font-mono text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
+                              className="w-full px-3 py-2 text-end font-mono text-sm bg-white border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:outline-none focus:border-[#1B57C4] tabular-nums"
                             />
                             {hasPack && (
                               <select
@@ -742,7 +752,7 @@ export function SupplierInvoicesView({
                                 onChange={(e) =>
                                   handleToggleLineMode(line, e.target.value as 'UNIT' | 'PACK')
                                 }
-                                className="px-2 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600 whitespace-nowrap"
+                                className="px-2 py-2 text-xs bg-white border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:outline-none focus:border-[#1B57C4] whitespace-nowrap"
                               >
                                 <option value="PACK">
                                   {t('pack.modePack', {
@@ -757,7 +767,7 @@ export function SupplierInvoicesView({
                             )}
                           </div>
                           {hasPack && line.inputMode === 'PACK' && (
-                            <p className="text-[11px] font-mono text-blue-700 tabular-nums">
+                            <p className="text-[11px] font-mono text-[#1547A8] tabular-nums">
                               {t('pack.convertedPreview', {
                                 qty: formatQty(baseQty, lang),
                                 unit: tUnit(line.unit),
@@ -768,7 +778,7 @@ export function SupplierInvoicesView({
 
                         {/* Unit / Pack price */}
                         <div className="md:col-span-2 space-y-1">
-                          <label className="block text-[11px] font-medium text-slate-500">
+                          <label className="block text-[11px] font-medium text-[#475B7A]">
                             {hasPack && line.inputMode === 'PACK'
                               ? `${tUnit(line.packUnit || 'Boîte')} (${currency})`
                               : t('supInv.unitPrice', { currency })}
@@ -782,10 +792,10 @@ export function SupplierInvoicesView({
                             onChange={(e) =>
                               updateLine(line.key, { unitPrice: Number(e.target.value) })
                             }
-                            className="w-full px-3 py-2 text-end font-mono text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
+                            className="w-full px-3 py-2 text-end font-mono text-sm bg-white border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:outline-none focus:border-[#1B57C4] tabular-nums"
                           />
                           {hasPack && line.inputMode === 'PACK' && line.unitPrice > 0 && (
-                            <p className="text-[11px] font-mono text-slate-500 text-end tabular-nums">
+                            <p className="text-[11px] font-mono text-[#5A6E8C] text-end tabular-nums">
                               {t('pack.unitPriceAuto', {
                                 price: formatMoney(baseUnitPrice, currency, lang),
                               })}
@@ -796,8 +806,8 @@ export function SupplierInvoicesView({
                         {/* Subtotal + Delete */}
                         <div className="md:col-span-3 flex items-end justify-between gap-2 md:pt-5">
                           <div className="text-start md:text-end flex-1">
-                            <p className="text-[11px] text-slate-500">{t('supInv.subtotal')}</p>
-                            <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                            <p className="text-[11px] text-[#5A6E8C]">{t('supInv.subtotal')}</p>
+                            <p className="font-mono text-sm font-semibold text-[#0B2559] tabular-nums">
                               {formatMoney(subTotal, currency, lang)}
                             </p>
                           </div>
@@ -806,7 +816,7 @@ export function SupplierInvoicesView({
                             onClick={() => removeLine(line.key)}
                             disabled={lines.length === 1}
                             title={t('supInv.removeLineTitle')}
-                            className="p-2 text-slate-400 hover:text-red-600 disabled:opacity-30 rounded-md"
+                            className="p-2 text-[#7A8EA8] hover:text-[#C81425] disabled:opacity-30 rounded-md"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -815,15 +825,15 @@ export function SupplierInvoicesView({
 
                       {/* Optional catalog fields shown cleanly when creating a brand-new article */}
                       {isNewManual && (
-                        <div className="pt-2.5 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        <div className="pt-2.5 border-t border-[#D6E2F0] grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500">
+                            <label className="block text-[11px] font-medium text-[#475B7A]">
                               {t('stock.fieldUnit')}
                             </label>
                             <select
                               value={line.unit}
                               onChange={(e) => updateLine(line.key, { unit: e.target.value })}
-                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#CBD8EA] rounded-md text-[#0B2559] focus:outline-none focus:border-[#1B57C4]"
                             >
                               {Array.from(
                                 new Set([...DEFAULT_UNITS, ...(line.unit ? [line.unit] : [])])
@@ -835,13 +845,13 @@ export function SupplierInvoicesView({
                             </select>
                           </div>
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-600">
+                            <label className="block text-[11px] font-medium text-[#475B7A]">
                               {t('stock.fieldCategory')}
                             </label>
                             <select
                               value={line.category}
                               onChange={(e) => updateLine(line.key, { category: e.target.value })}
-                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#CBD8EA] rounded-md text-[#0B2559] focus:outline-none focus:border-[#1B57C4]"
                             >
                               {Array.from(
                                 new Set([
@@ -856,7 +866,7 @@ export function SupplierInvoicesView({
                             </select>
                           </div>
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500">
+                            <label className="block text-[11px] font-medium text-[#475B7A]">
                               {t('supInv.lowThresholdField')}
                             </label>
                             <input
@@ -867,11 +877,11 @@ export function SupplierInvoicesView({
                               onChange={(e) =>
                                 updateLine(line.key, { minThreshold: Number(e.target.value) })
                               }
-                              className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600 tabular-nums"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#CBD8EA] rounded-md text-[#0B2559] focus:outline-none focus:border-[#1B57C4] tabular-nums"
                             />
                           </div>
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500">
+                            <label className="block text-[11px] font-medium text-[#475B7A]">
                               {t('pack.unitsPerPack')}
                             </label>
                             <input
@@ -893,11 +903,11 @@ export function SupplierInvoicesView({
                                 }
                               }}
                               placeholder="1"
-                              className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600 tabular-nums"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#CBD8EA] rounded-md text-[#0B2559] focus:outline-none focus:border-[#1B57C4] tabular-nums"
                             />
                           </div>
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-slate-500">
+                            <label className="block text-[11px] font-medium text-[#475B7A]">
                               {t('pack.packUnit')}
                             </label>
                             <input
@@ -906,7 +916,7 @@ export function SupplierInvoicesView({
                               value={line.packUnit}
                               onChange={(e) => updateLine(line.key, { packUnit: e.target.value })}
                               placeholder="Boîte"
-                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
+                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#CBD8EA] rounded-md text-[#0B2559] focus:outline-none focus:border-[#1B57C4]"
                             />
                           </div>
                         </div>
@@ -919,7 +929,7 @@ export function SupplierInvoicesView({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-7 space-y-1">
-                <label className="block text-xs font-medium text-slate-900">
+                <label className="block text-xs font-medium text-[#1E3A6E]">
                   {t('supInv.notesField')}
                 </label>
                 <input
@@ -928,11 +938,11 @@ export function SupplierInvoicesView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder={t('supInv.notesPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
               </div>
-              <div className="md:col-span-5 bg-white border border-slate-200 rounded-lg p-3.5 flex items-center justify-between">
-                <div className="text-xs text-slate-600">
+              <div className="md:col-span-5 bg-[#F4F7FC] border border-[#D6E2F0] rounded-lg p-3.5 flex items-center justify-between">
+                <div className="text-xs text-[#475B7A]">
                   <p>
                     {t('common.linesCount', { n: lines.length })}
                     {newArticlesCount > 0
@@ -944,29 +954,29 @@ export function SupplierInvoicesView({
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="text-xs text-slate-500">{t('supInv.invoiceTotal')}</p>
-                  <p className="font-mono text-lg font-semibold text-slate-900 tabular-nums">
+                  <p className="text-xs text-[#5A6E8C]">{t('supInv.invoiceTotal')}</p>
+                  <p className="font-mono text-lg font-semibold text-[#0B2559] tabular-nums">
                     {formatMoney(draftTotal, currency, lang)}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#D6E2F0]">
               <button
                 type="button"
                 onClick={() => {
                   setShowBuilder(false);
                   setEditingInvoice(null);
                 }}
-                className="px-4 py-2 text-sm font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg"
+                className="px-4 py-2 text-sm font-medium text-[#0B2559] bg-white hover:bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
+                className="px-5 py-2 text-sm font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] disabled:opacity-60 rounded-lg"
               >
                 {submitting
                   ? t('supInv.submitting')
@@ -980,13 +990,13 @@ export function SupplierInvoicesView({
       )}
 
       {/* Invoices List */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-[#D6E2F0] rounded-xl overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <p className="text-sm font-medium text-slate-900">
+            <p className="text-sm font-medium text-[#0B2559]">
               {t('supInv.emptyTitle')}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#5A6E8C]">
               {t('supInv.emptySub')}
             </p>
           </div>
@@ -994,7 +1004,7 @@ export function SupplierInvoicesView({
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                <tr className="border-b border-[#D6E2F0] bg-[#F1F5FB] text-xs font-medium text-[#35507D]">
                   <th className="py-3 px-4 text-start">{t('supInv.fieldInvoiceNo')}</th>
                   <th className="py-3 px-4 text-start">{t('common.date')}</th>
                   <th className="py-3 px-4 text-start">{t('supInv.fieldSupplier')}</th>
@@ -1004,21 +1014,21 @@ export function SupplierInvoicesView({
                   <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-[#EBF1F8] text-sm">
                 {filtered.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                  <tr key={inv.id} className="hover:bg-[#F4F7FC] transition-colors">
+                    <td className="py-3 px-4 font-mono text-xs font-semibold text-[#0B2559] whitespace-nowrap">
                       {inv.invoiceNumber}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                    <td className="py-3 px-4 font-mono text-xs text-[#475B7A] whitespace-nowrap tabular-nums">
                       {formatDateFr(inv.invoiceDate, lang)}
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{inv.supplierName}</td>
-                    <td className="py-3 px-4 text-end font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-4 font-medium text-[#0B2559]">{inv.supplierName}</td>
+                    <td className="py-3 px-4 text-end font-mono text-xs text-[#475B7A] tabular-nums whitespace-nowrap">
                       {t('common.linesCount', { n: inv.itemsCount })} · +
                       {formatQty(inv.totalQuantity, lang)} {t('common.unitShort')}
                     </td>
-                    <td className="py-3 px-4 text-end font-mono text-sm font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-4 text-end font-mono text-sm font-semibold text-[#0B2559] tabular-nums whitespace-nowrap">
                       {formatMoney(inv.totalAmount, currency, lang)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-xs font-medium">
@@ -1034,7 +1044,7 @@ export function SupplierInvoicesView({
                           <button
                             type="button"
                             onClick={() => handleMarkPaid(inv)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1E3A6E] bg-white hover:bg-[#F1F5FB] border border-[#CBD8EA] rounded-md"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{t('supInv.statusPaid')}</span>
@@ -1043,7 +1053,7 @@ export function SupplierInvoicesView({
                         <button
                           type="button"
                           onClick={() => setPreviewInvoice(inv)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-md"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B2559] bg-white hover:bg-[#F1F5FB] border border-[#CBD8EA] rounded-md"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{t('common.detail')}</span>
@@ -1052,7 +1062,7 @@ export function SupplierInvoicesView({
                           type="button"
                           onClick={() => requestProtectedAction('edit', inv)}
                           title={t('supInv.editProtectedTitle')}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#1547A8] bg-[#EBF2FC] hover:bg-[#DCE9FB] border border-[#BFDBFE] rounded-md"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>{t('common.edit')}</span>
@@ -1061,7 +1071,7 @@ export function SupplierInvoicesView({
                           type="button"
                           onClick={() => requestProtectedAction('delete', inv)}
                           title={t('supInv.deleteProtectedTitle')}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#C81425] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-md"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>{t('common.delete')}</span>
@@ -1075,20 +1085,21 @@ export function SupplierInvoicesView({
           </div>
         )}
       </div>
+      </div>
 
       {/* Printable Invoice Detail Modal */}
       {previewInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between no-print">
-              <h3 className="font-display text-base font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-[#08225A]/55 flex items-center justify-center p-4 print-modal-backdrop">
+          <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl print-modal-card">
+            <div className="px-6 py-4 bg-white border-b border-[#D6E2F0] flex items-center justify-between no-print">
+              <h3 className="font-display text-base font-semibold text-[#0B2559]">
                 {t('supInv.modalTitle', { no: previewInvoice.invoiceNumber })}
               </h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => requestProtectedAction('edit', previewInvoice)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1547A8] bg-[#EBF2FC] hover:bg-[#DCE9FB] rounded-lg"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>{t('common.edit')}</span>
@@ -1096,7 +1107,7 @@ export function SupplierInvoicesView({
                 <button
                   type="button"
                   onClick={() => requestProtectedAction('delete', previewInvoice)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#C81425] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{t('common.delete')}</span>
@@ -1104,7 +1115,7 @@ export function SupplierInvoicesView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{t('common.print')}</span>
@@ -1112,7 +1123,7 @@ export function SupplierInvoicesView({
                 <button
                   type="button"
                   onClick={() => setPreviewInvoice(null)}
-                  className="p-1 text-slate-400 hover:text-slate-700"
+                  className="p-1 text-[#5A6E8C] hover:text-[#0B2559]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1120,21 +1131,21 @@ export function SupplierInvoicesView({
             </div>
 
             <div className="p-6 space-y-6">
-              <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div className="flex items-start justify-between gap-4 border-b border-[#D6E2F0] pb-4">
                 <div>
-                  <p className="font-display text-lg font-semibold text-slate-900">{companyName}</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="font-display text-lg font-semibold text-[#0B2559]">{companyName}</p>
+                  <p className="text-xs text-[#5A6E8C] mt-1">
                     {t('supInv.modalSubtitle')}
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="font-mono text-sm font-semibold text-slate-900">
+                  <p className="font-mono text-sm font-semibold text-[#0B2559]">
                     {previewInvoice.invoiceNumber}
                   </p>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-xs text-[#475B7A] mt-0.5">
                     {t('common.date')} : {formatDateFr(previewInvoice.invoiceDate, lang)}
                   </p>
-                  <p className="text-xs font-medium mt-0.5 text-slate-700">
+                  <p className="text-xs font-medium mt-0.5 text-[#1E3A6E]">
                     {t('dash.supplierPrefix', { name: previewInvoice.supplierName })}
                   </p>
                 </div>
@@ -1142,7 +1153,7 @@ export function SupplierInvoicesView({
 
               <table className="w-full text-start border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <tr className="border-b border-[#D6E2F0] text-xs font-medium text-[#35507D]">
                     <th className="py-2 text-start">{t('common.sku')}</th>
                     <th className="py-2 text-start">{t('common.designation')}</th>
                     <th className="py-2 text-end">{t('common.qtyShort')}</th>
@@ -1150,18 +1161,18 @@ export function SupplierInvoicesView({
                     <th className="py-2 text-end">{t('common.total')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#EBF1F8]">
                   {previewInvoice.items.map((item, idx) => (
                     <tr key={`${item.productId}_${idx}`}>
-                      <td className="py-2.5 font-mono text-xs text-slate-500">{item.sku}</td>
-                      <td className="py-2.5 font-medium text-slate-900">{item.productName}</td>
-                      <td className="py-2.5 text-end font-mono text-xs tabular-nums">
+                      <td className="py-2.5 font-mono text-xs text-[#5A6E8C]">{item.sku}</td>
+                      <td className="py-2.5 font-medium text-[#0B2559]">{item.productName}</td>
+                      <td className="py-2.5 text-end font-mono text-xs text-[#0B2559] tabular-nums">
                         {formatQty(item.quantity, lang)} {tUnit(item.unit)}
                       </td>
-                      <td className="py-2.5 text-end font-mono text-xs tabular-nums">
+                      <td className="py-2.5 text-end font-mono text-xs text-[#475B7A] tabular-nums">
                         {formatMoney(item.unitPrice, currency, lang)}
                       </td>
-                      <td className="py-2.5 text-end font-mono text-xs font-semibold tabular-nums">
+                      <td className="py-2.5 text-end font-mono text-xs font-semibold text-[#0B2559] tabular-nums">
                         {formatMoney(item.lineTotal, currency, lang)}
                       </td>
                     </tr>
@@ -1169,13 +1180,13 @@ export function SupplierInvoicesView({
                 </tbody>
               </table>
 
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                <div className="text-xs text-slate-500">
+              <div className="flex items-center justify-between pt-4 border-t border-[#D6E2F0]">
+                <div className="text-xs text-[#5A6E8C]">
                   {previewInvoice.notes || t('supInv.defaultNote')}
                 </div>
                 <div className="text-end">
-                  <p className="text-xs text-slate-500">{t('supInv.colTotalAmount')}</p>
-                  <p className="font-mono text-xl font-semibold text-slate-900 tabular-nums">
+                  <p className="text-xs text-[#5A6E8C]">{t('supInv.colTotalAmount')}</p>
+                  <p className="font-mono text-xl font-semibold text-[#0B2559] tabular-nums">
                     {formatMoney(previewInvoice.totalAmount, currency, lang)}
                   </p>
                 </div>

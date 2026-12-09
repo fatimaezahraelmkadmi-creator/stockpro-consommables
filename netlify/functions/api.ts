@@ -46,7 +46,8 @@ interface SessionPayload {
 // In-memory fallback for non-Netlify local test runs only
 const memoryBlobsFallback = new Map<string, unknown>();
 const revokedTokens = new Map<string, number>();
-const sessionLastActivity = new Map<string, number>();
+const revokedJtis = new Map<string, number>();
+const sessionLastActivity = new Map<string, { lastSeen: number; exp: number }>();
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
 let cachedSessionSecret: string | null = null;
@@ -197,9 +198,17 @@ function computeVaultProof(workspaceId: string): string {
 }
 
 function pruneExpiredState(now: number): void {
-  for (const [jti, lastSeen] of sessionLastActivity.entries()) {
-    if (now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+  for (const [jti, info] of sessionLastActivity.entries()) {
+    if (now > info.exp) {
       sessionLastActivity.delete(jti);
+    } else if (now - info.lastSeen > INACTIVITY_TIMEOUT_MS) {
+      sessionLastActivity.delete(jti);
+      revokedJtis.set(jti, info.exp);
+    }
+  }
+  for (const [jti, exp] of revokedJtis.entries()) {
+    if (now > exp) {
+      revokedJtis.delete(jti);
     }
   }
   for (const [tok, exp] of revokedTokens.entries()) {
@@ -228,7 +237,7 @@ async function signSessionToken(
     exp: expiresAt,
     jti,
   };
-  sessionLastActivity.set(jti, now);
+  sessionLastActivity.set(jti, { lastSeen: now, exp: expiresAt });
   const secret = await getSessionSecret();
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
@@ -247,18 +256,20 @@ async function verifySessionToken(token: string): Promise<SessionPayload | null>
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (!payload.sub || !payload.wid || typeof payload.exp !== 'number' || !payload.jti) return null;
     if (!/^[a-z0-9_]{1,64}$/.test(payload.wid)) return null;
+    if (revokedJtis.has(payload.jti)) return null;
     const now = Date.now();
     if (now > payload.exp) {
       sessionLastActivity.delete(payload.jti);
       return null;
     }
-    const lastSeen = sessionLastActivity.get(payload.jti);
-    if (lastSeen !== undefined && now - lastSeen > INACTIVITY_TIMEOUT_MS) {
+    const activity = sessionLastActivity.get(payload.jti);
+    if (activity && now - activity.lastSeen > INACTIVITY_TIMEOUT_MS) {
       sessionLastActivity.delete(payload.jti);
+      revokedJtis.set(payload.jti, payload.exp);
       revokedTokens.set(token, payload.exp);
       return null;
     }
-    sessionLastActivity.set(payload.jti, now);
+    sessionLastActivity.set(payload.jti, { lastSeen: now, exp: payload.exp });
     return payload;
   } catch {
     return null;
@@ -310,7 +321,12 @@ async function readJsonBody<T>(
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     return { ok: false, response: jsonResponse({ error: 'Requête trop volumineuse.' }, 413) };
   }
-  const raw = await req.text();
+  let raw = '';
+  try {
+    raw = await req.text();
+  } catch {
+    return { ok: false, response: jsonResponse({ error: 'Corps de requête illisible.' }, 400) };
+  }
   if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
     return { ok: false, response: jsonResponse({ error: 'Requête trop volumineuse.' }, 413) };
   }
@@ -351,15 +367,24 @@ function validateWorkspaceStorePayload(
   ] as const;
 
   for (const key of requiredArrays) {
-    if (!Array.isArray(obj[key])) {
+    const arr = obj[key];
+    if (!Array.isArray(arr)) {
+      return null;
+    }
+    if (arr.some((item) => !item || typeof item !== 'object' || Array.isArray(item))) {
       return null;
     }
   }
 
   const wsObj = obj.workspace as Record<string, unknown>;
+  const safeWs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(wsObj)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    safeWs[k] = v;
+  }
   return {
     workspace: {
-      ...wsObj,
+      ...safeWs,
       id: enforcedWorkspaceId,
       workspaceId: enforcedWorkspaceId,
     },
@@ -535,10 +560,12 @@ export default async (req: Request): Promise<Response> => {
     const token = getBearerToken(req);
     if (token) {
       const payload = await verifySessionToken(token);
+      const exp = payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000;
       if (payload?.jti) {
         sessionLastActivity.delete(payload.jti);
+        revokedJtis.set(payload.jti, exp);
       }
-      revokedTokens.set(token, payload?.exp ?? Date.now() + 12 * 60 * 60 * 1000);
+      revokedTokens.set(token, exp);
     }
     return jsonResponse({ ok: true });
   }

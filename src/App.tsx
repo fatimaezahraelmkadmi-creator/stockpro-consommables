@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -238,7 +238,7 @@ function StockProApp() {
 
   // Enforce automatic sign-out after 5 minutes of inactivity + keep-alive ping while active
   useEffect(() => {
-    if (!session?.token) return;
+    if (!session?.token || !workspace?.workspaceId) return;
 
     const INACTIVITY_LIMIT_MS = 5 * 60 * 1000;
     const KEEPALIVE_INTERVAL_MS = 2 * 60 * 1000;
@@ -313,12 +313,16 @@ function StockProApp() {
       events.forEach((ev) => window.removeEventListener(ev, recordActivity));
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [session?.token]);
+  }, [session?.token, workspace?.workspaceId]);
 
-  function handleQuickRestock(productId: string) {
+  const handleQuickRestock = useCallback((productId: string) => {
     setPreselectedProductId(productId);
     setActiveTab('quick-move');
-  }
+  }, []);
+
+  const handleClearPreselect = useCallback(() => {
+    setPreselectedProductId(null);
+  }, []);
 
   const lowOrOutProducts = useMemo(
     () =>
@@ -365,27 +369,27 @@ function StockProApp() {
       sessionToken={session.token}
       onSessionExpired={() => void logoutHandlerRef.current('inactivity')}
     >
-      <div className="min-h-screen bg-[#F8FAFC] flex">
+      <div className="min-h-screen bg-[#F4F7FC] flex">
         {/* Mobile Sidebar Backdrop */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden no-print"
+            className="fixed inset-0 z-40 bg-[#08225A]/50 lg:hidden no-print"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}
 
         {/* Left / Start Sidebar (256px desktop) */}
         <aside
-          className={`fixed inset-y-0 start-0 z-50 w-64 bg-[#0F172A] text-slate-300 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 no-print ${
+          className={`fixed inset-y-0 start-0 z-50 w-64 bg-brand-royal text-blue-100 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 no-print shadow-[4px_0_24px_rgba(8,34,90,0.16)] ${
             mobileMenuOpen ? 'translate-x-0' : isRtl ? 'translate-x-full' : '-translate-x-full'
           }`}
         >
-          <div className="relative py-4 px-4 border-b border-slate-800 flex items-center justify-center">
+          <div className="relative py-4 px-4 border-b border-white/15 flex items-center justify-center">
             <ToyotaBrandMark size="sm" />
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden absolute top-3 end-3 p-1 text-slate-400 hover:text-white"
+              className="lg:hidden absolute top-3 end-3 p-1 text-blue-200 hover:text-white"
             >
               <X className="w-5 h-5" />
             </button>
@@ -407,8 +411,8 @@ function StockProApp() {
                   }}
                   className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      ? 'bg-[#E11D2E] text-white shadow-[0_4px_12px_rgba(225,29,46,0.32)]'
+                      : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -418,7 +422,7 @@ function StockProApp() {
                   {showLowBadge && (
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
-                        active ? 'text-white' : 'text-amber-400'
+                        active ? 'text-white' : 'text-amber-300'
                       }`}
                     >
                       {lowStockCount}
@@ -427,7 +431,7 @@ function StockProApp() {
                   {showLoansBadge && (
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
-                        active ? 'text-white' : 'text-amber-400'
+                        active ? 'text-white' : 'text-amber-300'
                       }`}
                     >
                       {activeEquipmentLoansCount}
@@ -447,8 +451,8 @@ function StockProApp() {
               }}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
                 tutorialOpen
-                  ? 'bg-blue-50 text-blue-900'
-                  : 'bg-slate-800/90 text-white hover:bg-slate-700 border border-slate-700'
+                  ? 'bg-white text-[#0B2559]'
+                  : 'bg-white/10 text-white hover:bg-white/20 border border-white/15'
               }`}
             >
               <PlayCircle className="w-4 h-4 shrink-0" />
@@ -456,17 +460,17 @@ function StockProApp() {
             </button>
           </div>
 
-          <div className="p-4 border-t border-slate-800 space-y-3">
+          <div className="p-4 border-t border-white/15 space-y-3">
             <div className="text-xs">
-              <p className="font-medium text-white truncate">{workspace.companyName}</p>
-              <p className="text-slate-400 mt-0.5 truncate">
-                {t('shell.account')} : <span className="font-mono text-slate-200">{session.username}</span>
+              <p className="font-semibold text-white truncate">{workspace.companyName}</p>
+              <p className="text-blue-200/80 mt-0.5 truncate">
+                {t('shell.account')} : <span className="font-mono text-white">{session.username}</span>
               </p>
             </div>
             <button
               type="button"
               onClick={() => void handleLogout('manual')}
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{t('shell.lock')}</span>
@@ -483,12 +487,12 @@ function StockProApp() {
               <div
                 role="alert"
                 aria-live="assertive"
-                className="bg-red-600 text-white border-b border-red-800 px-4 sm:px-6 py-2.5 shadow-sm"
+                className="bg-[#C81425] text-white border-b border-[#991B1B] px-4 sm:px-6 py-2.5 shadow-sm"
               >
                 <div className="max-w-[1440px] mx-auto space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-red-800/80 shrink-0">
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-red-900/70 shrink-0">
                         <AlertTriangle className="w-4 h-4 text-white animate-pulse" />
                       </span>
                       <div className="min-w-0">
@@ -506,7 +510,7 @@ function StockProApp() {
                       <button
                         type="button"
                         onClick={() => setBannerExpanded((v) => !v)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 border border-red-500/70 rounded-md transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-red-800 hover:bg-red-900 border border-red-400/50 rounded-md transition-colors whitespace-nowrap shrink-0"
                       >
                         <span>
                           {bannerExpanded
@@ -530,7 +534,7 @@ function StockProApp() {
                     {(bannerExpanded ? lowOrOutProducts : lowOrOutProducts.slice(0, 3)).map((p) => (
                       <div
                         key={p.id}
-                        className="inline-flex items-center gap-2 bg-red-700/90 border border-red-500/60 rounded-lg px-2.5 py-1 text-xs"
+                        className="inline-flex items-center gap-2 bg-red-800/85 border border-red-400/45 rounded-lg px-2.5 py-1 text-xs"
                       >
                         <span className="font-semibold text-white truncate max-w-[180px] sm:max-w-[240px]">
                           {p.name}
@@ -542,7 +546,7 @@ function StockProApp() {
                         <button
                           type="button"
                           onClick={() => handleQuickRestock(p.id)}
-                          className="px-2 py-0.5 text-[11px] font-semibold text-red-700 bg-white hover:bg-red-50 rounded transition-colors whitespace-nowrap"
+                          className="px-2 py-0.5 text-[11px] font-semibold text-[#C81425] bg-white hover:bg-red-50 rounded transition-colors whitespace-nowrap"
                         >
                           {t('shell.ruptureRestockBtn')}
                         </button>
@@ -554,22 +558,22 @@ function StockProApp() {
             )}
 
             {/* Top Bar Contract */}
-            <header className="h-16 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
+            <header className="h-16 bg-white/95 backdrop-blur-xs border-b border-[#D6E2F0] px-4 sm:px-6 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label={t('shell.openMenu')}
-                  className="lg:hidden p-2 -ms-2 text-slate-600 hover:text-slate-900 rounded-lg"
+                  className="lg:hidden p-2 -ms-2 text-[#475B7A] hover:text-[#0B2559] rounded-lg"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
                 <div className="flex items-center gap-2 text-sm min-w-0">
-                  <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
+                  <span className="text-[#5A6E8C] hidden sm:inline whitespace-nowrap">
                     {workspace.accountLabel}
                   </span>
-                  <span className="text-slate-300 hidden sm:inline">/</span>
-                  <h1 className="font-display font-semibold text-slate-900 truncate">
+                  <span className="text-[#CBD8EA] hidden sm:inline">/</span>
+                  <h1 className="font-display font-semibold text-[#0B2559] truncate">
                     {activeNavLabel}
                   </h1>
                 </div>
@@ -581,9 +585,9 @@ function StockProApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('stock')}
-                    className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors whitespace-nowrap"
+                    className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#C81425] bg-red-50 hover:bg-red-100 border border-red-200/80 rounded-lg transition-colors whitespace-nowrap"
                   >
-                    <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#E11D2E]" />
                     <span className="tabular-nums">
                       {t('shell.lowStockAlerts', { n: lowStockCount })}
                     </span>
@@ -592,7 +596,7 @@ function StockProApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('quick-move')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg shadow-[0_2px_8px_rgba(225,29,46,0.24)] transition-colors whitespace-nowrap shrink-0"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>{t('nav.quickMove')}</span>
@@ -626,7 +630,7 @@ function StockProApp() {
                 suppliers={suppliers}
                 currency={currency}
                 preselectedProductId={preselectedProductId}
-                onClearPreselect={() => setPreselectedProductId(null)}
+                onClearPreselect={handleClearPreselect}
               />
             )}
 

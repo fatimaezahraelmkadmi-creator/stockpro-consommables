@@ -109,9 +109,9 @@ export function downloadTechnicianInvoicePdf({
   const statusText = invoice.status === 'PAID' ? labels.statusConfirmed : labels.statusBilled;
 
   // 1. Top Corporate Header Banner
-  doc.setFillColor(15, 23, 42); // #0F172A slate-900
+  doc.setFillColor(14, 52, 130); // Royal Navy Blue
   doc.rect(0, 0, pageWidth, 34, 'F');
-  doc.setFillColor(37, 99, 235); // #2563EB blue-600 accent strip
+  doc.setFillColor(225, 29, 46); // Toyota Crimson Red accent strip
   doc.rect(0, 34, pageWidth, 1.8, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -121,10 +121,10 @@ export function downloadTechnicianInvoicePdf({
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.setTextColor(203, 213, 225); // slate-300
+  doc.setTextColor(199, 220, 248);
   doc.text(sanitizePdfText(labels.docTitle), marginX, 21);
   doc.setFontSize(8.5);
-  doc.setTextColor(148, 163, 184); // slate-400
+  doc.setTextColor(166, 198, 240);
   doc.text(sanitizePdfText(labels.subtitle), marginX, 27);
 
   // Invoice number, SR Code & Date (Right side of banner)
@@ -141,7 +141,7 @@ export function downloadTechnicianInvoicePdf({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   if (invoice.srCode) {
-    doc.setTextColor(147, 197, 253); // blue-300
+    doc.setTextColor(147, 197, 253);
     doc.setFont('helvetica', 'bold');
     doc.text(
       sanitizePdfText(`${labels.srCode} : ${invoice.srCode}`),
@@ -150,7 +150,7 @@ export function downloadTechnicianInvoicePdf({
       { align: 'right' }
     );
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(226, 232, 240);
+    doc.setTextColor(226, 238, 252);
     doc.text(
       sanitizePdfText(`${labels.date} : ${formatDateFr(invoice.invoiceDate, fmtLang)}`),
       pageWidth - marginX,
@@ -158,7 +158,7 @@ export function downloadTechnicianInvoicePdf({
       { align: 'right' }
     );
   } else {
-    doc.setTextColor(226, 232, 240);
+    doc.setTextColor(226, 238, 252);
     doc.text(
       sanitizePdfText(`${labels.date} : ${formatDateFr(invoice.invoiceDate, fmtLang)}`),
       pageWidth - marginX,
@@ -170,32 +170,32 @@ export function downloadTechnicianInvoicePdf({
   // 2. Technician & Project Information Card
   const infoY = 43;
   const infoHeight = 25;
-  doc.setFillColor(248, 250, 252); // slate-50
-  doc.setDrawColor(226, 232, 240); // slate-200
+  doc.setFillColor(244, 247, 252); // #F4F7FC frost tint
+  doc.setDrawColor(214, 226, 240); // #D6E2F0 cool border
   doc.setLineWidth(0.3);
   doc.roundedRect(marginX, infoY, contentWidth, infoHeight, 2, 2, 'FD');
 
   const midX = marginX + contentWidth / 2;
-  doc.setDrawColor(226, 232, 240);
+  doc.setDrawColor(214, 226, 240);
   doc.line(midX, infoY + 4, midX, infoY + infoHeight - 4);
 
   // Left block: Technician
   const halfColMaxW = contentWidth / 2 - 10;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139); // slate-500
+  doc.setTextColor(90, 110, 140);
   doc.text(sanitizePdfText(labels.billedTo), marginX + 5, infoY + 7);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(11, 37, 89); // Deep Navy Ink
   const techNameClipped = doc.splitTextToSize(sanitizePdfText(invoice.technicianName), halfColMaxW)[0] || '';
   doc.text(techNameClipped, marginX + 5, infoY + 14);
 
   if (invoice.technicianCode) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
-    doc.setTextColor(71, 85, 105);
+    doc.setTextColor(71, 91, 122);
     const techCodeClipped =
       doc.splitTextToSize(sanitizePdfText(`${labels.techCode} : ${invoice.technicianCode}`), halfColMaxW)[0] || '';
     doc.text(techCodeClipped, marginX + 5, infoY + 20);
@@ -204,12 +204,12 @@ export function downloadTechnicianInvoicePdf({
   // Right block: Workshop / Site & Status
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
+  doc.setTextColor(90, 110, 140);
   doc.text(sanitizePdfText(labels.siteHeader), midX + 5, infoY + 7);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(11, 37, 89);
   const siteClipped =
     doc.splitTextToSize(sanitizePdfText(invoice.siteOrProject || labels.notSpecified), halfColMaxW)[0] || '';
   doc.text(siteClipped, midX + 5, infoY + 14);
@@ -250,7 +250,7 @@ export function downloadTechnicianInvoicePdf({
     body: tableRows,
     theme: 'striped',
     headStyles: {
-      fillColor: [15, 23, 42],
+      fillColor: [14, 52, 130],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
       fontSize: 8.5,
@@ -258,14 +258,14 @@ export function downloadTechnicianInvoicePdf({
     },
     bodyStyles: {
       fontSize: 8.5,
-      textColor: [30, 41, 59],
+      textColor: [11, 37, 89],
       cellPadding: 2.8,
     },
     alternateRowStyles: {
-      fillColor: [248, 250, 252],
+      fillColor: [244, 247, 252],
     },
     columnStyles: {
-      0: { cellWidth: 28, fontStyle: 'normal', textColor: [71, 85, 105] },
+      0: { cellWidth: 28, fontStyle: 'normal', textColor: [71, 91, 122] },
       1: { cellWidth: 'auto', fontStyle: 'bold' },
       2: { cellWidth: 26, halign: 'right' },
       3: { cellWidth: 30, halign: 'right' },
@@ -319,20 +319,20 @@ export function downloadTechnicianInvoicePdf({
 
   // Total box (right)
   const totalBoxX = pageWidth - marginX - totalBoxW;
-  doc.setFillColor(241, 245, 249); // slate-100
-  doc.setDrawColor(203, 213, 225); // slate-300
+  doc.setFillColor(241, 245, 251); // #F1F5FB ice-blue tint
+  doc.setDrawColor(203, 216, 234); // #CBD8EA cool border
   doc.roundedRect(totalBoxX, cursorY, totalBoxW, 20, 2, 2, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
+  doc.setTextColor(53, 80, 125);
   doc.text(sanitizePdfText(labels.totalNet), totalBoxX + totalBoxW - 5, cursorY + 6.5, {
     align: 'right',
   });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(11, 37, 89);
   doc.text(
     sanitizePdfText(formatMoney(invoice.totalAmount, currency, fmtLang)),
     totalBoxX + totalBoxW - 5,
@@ -344,7 +344,7 @@ export function downloadTechnicianInvoicePdf({
   const sigY = cursorY + Math.max(28, noteLines.length * 4.2 + 20);
   const sigBoxW = (contentWidth - 12) / 2;
 
-  doc.setDrawColor(203, 213, 225);
+  doc.setDrawColor(203, 216, 234);
   doc.setLineDashPattern([1.5, 1.5], 0);
   doc.line(marginX, sigY - 3, pageWidth - marginX, sigY - 3);
   doc.setLineDashPattern([], 0);
@@ -352,26 +352,26 @@ export function downloadTechnicianInvoicePdf({
   // Left signature box
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(51, 65, 85);
+  doc.setTextColor(30, 58, 110);
   doc.text(sanitizePdfText(labels.sigStorekeeper), marginX, sigY + 4);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
+  doc.setTextColor(122, 142, 168);
   doc.text(sanitizePdfText(labels.sigHint), marginX, sigY + 9);
-  doc.setDrawColor(148, 163, 184);
+  doc.setDrawColor(166, 186, 214);
   doc.line(marginX, sigY + 25, marginX + sigBoxW, sigY + 25);
 
   // Right signature box
   const rightSigX = marginX + sigBoxW + 12;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(51, 65, 85);
+  doc.setTextColor(30, 58, 110);
   doc.text(sanitizePdfText(labels.sigTechnician), rightSigX, sigY + 4);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
+  doc.setTextColor(122, 142, 168);
   doc.text(sanitizePdfText(labels.sigHint), rightSigX, sigY + 9);
-  doc.setDrawColor(148, 163, 184);
+  doc.setDrawColor(166, 186, 214);
   doc.line(rightSigX, sigY + 25, rightSigX + sigBoxW, sigY + 25);
 
   // 6. Page Footer on every page

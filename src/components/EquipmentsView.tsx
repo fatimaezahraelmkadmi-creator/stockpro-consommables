@@ -495,37 +495,37 @@ export function EquipmentsView({
     <div className="space-y-5">
       {/* Top KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-600">{t('eq.kpiTotal')}</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+        <div className="bg-white border border-[#D6E2F0] rounded-xl p-4">
+          <p className="text-xs font-medium text-[#475B7A]">{t('eq.kpiTotal')}</p>
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-[#0B2559] tabular-nums">
             {formatQty(kpis.totalUnits, lang)}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-600">{t('eq.kpiAvailable')}</p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-800 tabular-nums">
+        <div className="bg-white border border-[#D6E2F0] rounded-xl p-4">
+          <p className="text-xs font-medium text-[#475B7A]">{t('eq.kpiAvailable')}</p>
+          <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
             {formatQty(kpis.availableUnits, lang)}
           </p>
         </div>
         <div
           className={`bg-white border rounded-xl p-4 ${
-            kpis.checkedOutUnits > 0 ? 'border-amber-400' : 'border-slate-200'
+            kpis.checkedOutUnits > 0 ? 'border-amber-400' : 'border-[#D6E2F0]'
           }`}
         >
-          <p className="text-xs font-medium text-slate-600">{t('eq.kpiCheckedOut')}</p>
+          <p className="text-xs font-medium text-[#475B7A]">{t('eq.kpiCheckedOut')}</p>
           <p
             className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
-              kpis.checkedOutUnits > 0 ? 'text-amber-800' : 'text-slate-900'
+              kpis.checkedOutUnits > 0 ? 'text-amber-700' : 'text-[#0B2559]'
             }`}
           >
             {formatQty(kpis.checkedOutUnits, lang)}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-600">{t('eq.kpiMaintenance')}</p>
+        <div className="bg-white border border-[#D6E2F0] rounded-xl p-4">
+          <p className="text-xs font-medium text-[#475B7A]">{t('eq.kpiMaintenance')}</p>
           <p
             className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
-              kpis.maintenanceCount > 0 ? 'text-red-700' : 'text-slate-900'
+              kpis.maintenanceCount > 0 ? 'text-[#C81425]' : 'text-[#0B2559]'
             }`}
           >
             {formatQty(kpis.maintenanceCount, lang)}
@@ -534,12 +534,12 @@ export function EquipmentsView({
       </div>
 
       {feedbackError && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between gap-3">
+        <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#C81425] flex items-center justify-between gap-3">
           <span>{feedbackError}</span>
           <button
             type="button"
             onClick={() => setFeedbackError(null)}
-            className="text-red-500 hover:text-red-800"
+            className="text-[#E11D2E] hover:text-[#991B1B]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -547,15 +547,15 @@ export function EquipmentsView({
       )}
 
       {/* Sub-navigation tabs & primary actions */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 self-start">
+      <div className="bg-white border border-[#D6E2F0] rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#EDF2FA] rounded-lg border border-[#D6E2F0] self-start">
           <button
             type="button"
             onClick={() => setSubTab('active-loans')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'active-loans'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0B2559] shadow-xs'
+                : 'text-[#475B7A] hover:text-[#0B2559]'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5 text-amber-700" />
@@ -566,11 +566,11 @@ export function EquipmentsView({
             onClick={() => setSubTab('catalog')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'catalog'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0B2559] shadow-xs'
+                : 'text-[#475B7A] hover:text-[#0B2559]'
             }`}
           >
-            <Wrench className="w-3.5 h-3.5 text-blue-700" />
+            <Wrench className="w-3.5 h-3.5 text-[#1547A8]" />
             <span>{t('eq.tabCatalog', { n: equipments.length })}</span>
           </button>
           <button
@@ -578,31 +578,31 @@ export function EquipmentsView({
             onClick={() => setSubTab('history')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'history'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0B2559] shadow-xs'
+                : 'text-[#475B7A] hover:text-[#0B2559]'
             }`}
           >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#5A6E8C]" />
             <span>{t('eq.tabHistory', { n: equipmentLoans.length })}</span>
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 sm:w-64 sm:flex-initial">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#7A8EA8] absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('eq.searchPlaceholder')}
-              className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+              className="w-full ps-9 pe-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
             />
           </div>
 
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{t('common.exportCsv')}</span>
@@ -612,7 +612,7 @@ export function EquipmentsView({
             type="button"
             onClick={() => openCheckoutModal()}
             disabled={availableEquipments.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1547A8] hover:bg-[#103888] disabled:opacity-50 rounded-lg whitespace-nowrap"
           >
             <ArrowUpRight className="w-4 h-4" />
             <span>{t('eq.btnQuickCheckout')}</span>
@@ -621,7 +621,7 @@ export function EquipmentsView({
           <button
             type="button"
             onClick={openAddEquipment}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>{t('eq.btnNewEquipment')}</span>
@@ -631,12 +631,12 @@ export function EquipmentsView({
 
       {/* TAB 1: Active Loans (Who currently has what tool -> 1-click Return) */}
       {subTab === 'active-loans' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="bg-white border border-[#D6E2F0] rounded-xl overflow-hidden">
           {filteredActiveLoans.length === 0 ? (
             <div className="p-12 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
-              <p className="text-sm font-medium text-slate-900">{t('eq.emptyActiveLoansTitle')}</p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <p className="text-sm font-medium text-[#0B2559]">{t('eq.emptyActiveLoansTitle')}</p>
+              <p className="text-xs text-[#5A6E8C] max-w-md mx-auto">
                 {t('eq.emptyActiveLoansSub')}
               </p>
             </div>
@@ -644,7 +644,7 @@ export function EquipmentsView({
             <div className="overflow-x-auto">
               <table className="w-full text-start border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                  <tr className="border-b border-[#D6E2F0] bg-[#F1F5FB] text-xs font-medium text-[#35507D]">
                     <th className="py-3 px-4 text-start">{t('eq.colEquipment')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colTechnician')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colTask')}</th>
@@ -653,36 +653,36 @@ export function EquipmentsView({
                     <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
+                <tbody className="divide-y divide-[#EBF1F8] text-sm">
                   {filteredActiveLoans.map((loan) => (
-                    <tr key={loan.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={loan.id} className="hover:bg-[#F4F7FC] transition-colors">
                       <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">{loan.equipmentName}</p>
-                        <p className="font-mono text-xs text-slate-500">{loan.equipmentCode}</p>
+                        <p className="font-medium text-[#0B2559]">{loan.equipmentName}</p>
+                        <p className="font-mono text-xs text-[#5A6E8C]">{loan.equipmentCode}</p>
                       </td>
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-slate-900">{loan.technicianName}</p>
+                        <p className="font-semibold text-[#0B2559]">{loan.technicianName}</p>
                         {loan.technicianCode && (
-                          <p className="font-mono text-xs text-slate-500">{loan.technicianCode}</p>
+                          <p className="font-mono text-xs text-[#5A6E8C]">{loan.technicianCode}</p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600">
+                      <td className="py-3 px-4 text-xs text-[#475B7A]">
                         {loan.taskOrVehicle || '—'}
                         {loan.notes && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">{loan.notes}</p>
+                          <p className="text-[11px] text-[#5A6E8C] mt-0.5">{loan.notes}</p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-end font-mono text-xs font-semibold text-amber-800 tabular-nums">
+                      <td className="py-3 px-4 text-end font-mono text-xs font-semibold text-amber-700 tabular-nums">
                         {formatQty(loan.quantity, lang)}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-4 font-mono text-xs text-[#475B7A] whitespace-nowrap tabular-nums">
                         {formatDateFr(loan.checkoutDate, lang)}
                       </td>
                       <td className="py-3 px-4 text-end whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openReturnModal(loan)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1547A8] hover:bg-[#103888] rounded-lg transition-colors"
                         >
                           <ArrowDownLeft className="w-3.5 h-3.5" />
                           <span>{t('eq.returnBtn')}</span>
@@ -699,16 +699,16 @@ export function EquipmentsView({
 
       {/* TAB 2: Equipment Catalog (Reusable Tools Stock) */}
       {subTab === 'catalog' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="bg-white border border-[#D6E2F0] rounded-xl overflow-hidden">
           {filteredEquipments.length === 0 ? (
             <div className="p-12 text-center space-y-3">
-              <Wrench className="w-8 h-8 text-slate-400 mx-auto" />
-              <p className="text-sm font-medium text-slate-900">{t('eq.emptyCatalogTitle')}</p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">{t('eq.emptyCatalogSub')}</p>
+              <Wrench className="w-8 h-8 text-[#7A8EA8] mx-auto" />
+              <p className="text-sm font-medium text-[#0B2559]">{t('eq.emptyCatalogTitle')}</p>
+              <p className="text-xs text-[#5A6E8C] max-w-md mx-auto">{t('eq.emptyCatalogSub')}</p>
               <button
                 type="button"
                 onClick={openAddEquipment}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] rounded-lg"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t('eq.btnNewEquipment')}</span>
@@ -718,7 +718,7 @@ export function EquipmentsView({
             <div className="overflow-x-auto">
               <table className="w-full text-start border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                  <tr className="border-b border-[#D6E2F0] bg-[#F1F5FB] text-xs font-medium text-[#35507D]">
                     <th className="py-3 px-4 text-start">{t('eq.colEquipment')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colCategoryLoc')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colAvailability')}</th>
@@ -727,7 +727,7 @@ export function EquipmentsView({
                     <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
+                <tbody className="divide-y divide-[#EBF1F8] text-sm">
                   {filteredEquipments.map((eq) => {
                     const eqActiveLoans = activeLoansByEquipment.get(eq.id) ?? [];
                     const allAvailable = eq.availableQuantity >= eq.totalQuantity;
@@ -737,17 +737,17 @@ export function EquipmentsView({
                     ).join(', ');
 
                     return (
-                      <tr key={eq.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={eq.id} className="hover:bg-[#F4F7FC] transition-colors">
                         <td className="py-3 px-4">
-                          <p className="font-medium text-slate-900">{eq.name}</p>
-                          <p className="font-mono text-xs text-slate-500">
+                          <p className="font-medium text-[#0B2559]">{eq.name}</p>
+                          <p className="font-mono text-xs text-[#5A6E8C]">
                             {eq.code}
                             {eq.serialNumber ? ` · S/N: ${eq.serialNumber}` : ''}
                           </p>
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-600">
-                          <p className="font-medium text-slate-900">{tCat(eq.category)}</p>
-                          {eq.location && <p className="text-slate-500">{eq.location}</p>}
+                        <td className="py-3 px-4 text-xs text-[#475B7A]">
+                          <p className="font-medium text-[#0B2559]">{tCat(eq.category)}</p>
+                          {eq.location && <p className="text-[#5A6E8C]">{eq.location}</p>}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {noneAvailable ? (
@@ -760,7 +760,7 @@ export function EquipmentsView({
                               {formatQty(eq.totalQuantity, lang)})
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-md bg-white text-blue-800 border border-blue-300">
+                            <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-md bg-[#EBF2FC] text-[#1547A8] border border-[#BFDBFE]">
                               {t('eq.statusPartial', {
                                 avail: formatQty(eq.availableQuantity, lang),
                                 total: formatQty(eq.totalQuantity, lang),
@@ -768,13 +768,13 @@ export function EquipmentsView({
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-900">
+                        <td className="py-3 px-4 text-xs text-[#0B2559]">
                           {holderNames ? (
-                            <span className="font-medium text-amber-900">
+                            <span className="font-medium text-amber-800">
                               {t('eq.assignedTo', { names: holderNames })}
                             </span>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-[#7A8EA8]">—</span>
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -792,7 +792,7 @@ export function EquipmentsView({
                               <button
                                 type="button"
                                 onClick={() => openCheckoutModal(eq)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-md"
                               >
                                 <ArrowUpRight className="w-3.5 h-3.5" />
                                 <span>{t('eq.checkoutBtn')}</span>
@@ -802,7 +802,7 @@ export function EquipmentsView({
                               <button
                                 type="button"
                                 onClick={() => openReturnModal(eqActiveLoans[0])}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#1547A8] hover:bg-[#103888] rounded-md"
                               >
                                 <ArrowDownLeft className="w-3.5 h-3.5" />
                                 <span>{t('eq.returnBtn')}</span>
@@ -815,7 +815,7 @@ export function EquipmentsView({
                                   setSearch(eq.code);
                                   setSubTab('active-loans');
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#1547A8] hover:bg-[#103888] rounded-md"
                               >
                                 <ArrowDownLeft className="w-3.5 h-3.5" />
                                 <span>
@@ -827,7 +827,7 @@ export function EquipmentsView({
                               type="button"
                               onClick={() => requestEditEquipment(eq)}
                               title={t('common.edit')}
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md"
+                              className="p-1.5 text-[#5A6E8C] hover:text-[#1547A8] hover:bg-[#EBF2FC] rounded-md"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -835,7 +835,7 @@ export function EquipmentsView({
                               type="button"
                               onClick={() => requestDeleteEquipment(eq)}
                               title={t('common.delete')}
-                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md"
+                              className="p-1.5 text-[#5A6E8C] hover:text-[#C81425] hover:bg-[#FEF2F2] rounded-md"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -853,16 +853,16 @@ export function EquipmentsView({
 
       {/* TAB 3: Full Loan & Return History */}
       {subTab === 'history' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="bg-white border border-[#D6E2F0] rounded-xl overflow-hidden">
           {filteredHistory.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">
+            <div className="p-12 text-center text-sm text-[#5A6E8C]">
               {t('eq.emptyHistoryTitle')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                  <tr className="border-b border-[#D6E2F0] bg-[#F1F5FB] text-xs font-medium text-[#35507D]">
                     <th className="py-3 px-4 text-start">{t('eq.colEquipment')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colTechnician')}</th>
                     <th className="py-3 px-4 text-start">{t('eq.colTask')}</th>
@@ -872,48 +872,48 @@ export function EquipmentsView({
                     <th className="py-3 px-4 text-end">{t('common.actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
+                <tbody className="divide-y divide-[#EBF1F8] text-sm">
                   {filteredHistory.map((loan) => (
-                    <tr key={loan.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={loan.id} className="hover:bg-[#F4F7FC] transition-colors">
                       <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">
+                        <p className="font-medium text-[#0B2559]">
                           {loan.equipmentName}
                           {loan.quantity > 1 && (
-                            <span className="ms-1.5 font-mono text-xs text-slate-500">
+                            <span className="ms-1.5 font-mono text-xs text-[#5A6E8C]">
                               ×{formatQty(loan.quantity, lang)}
                             </span>
                           )}
                         </p>
-                        <p className="font-mono text-xs text-slate-500">{loan.equipmentCode}</p>
+                        <p className="font-mono text-xs text-[#5A6E8C]">{loan.equipmentCode}</p>
                       </td>
                       <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">{loan.technicianName}</p>
+                        <p className="font-medium text-[#0B2559]">{loan.technicianName}</p>
                         {loan.technicianCode && (
-                          <p className="font-mono text-xs text-slate-500">{loan.technicianCode}</p>
+                          <p className="font-mono text-xs text-[#5A6E8C]">{loan.technicianCode}</p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-600">
+                      <td className="py-3 px-4 text-xs text-[#475B7A]">
                         {loan.taskOrVehicle || '—'}
                         {loan.notes && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">{loan.notes}</p>
+                          <p className="text-[11px] text-[#5A6E8C] mt-0.5">{loan.notes}</p>
                         )}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-xs font-semibold">
                         {loan.status === 'OUT' ? (
-                          <span className="text-amber-800">{t('eq.loanStatusOut')}</span>
+                          <span className="text-amber-700">{t('eq.loanStatusOut')}</span>
                         ) : (
-                          <span className="text-emerald-800">{t('eq.loanStatusReturned')}</span>
+                          <span className="text-emerald-700">{t('eq.loanStatusReturned')}</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-4 font-mono text-xs text-[#475B7A] whitespace-nowrap tabular-nums">
                         {formatDateFr(loan.checkoutDate, lang)}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-4 font-mono text-xs text-[#475B7A] whitespace-nowrap tabular-nums">
                         {loan.returnDate ? (
                           <div>
                             <div>{formatDateFr(loan.returnDate, lang)}</div>
                             {loan.returnCondition && (
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-[11px] text-[#5A6E8C]">
                                 {getConditionLabel(loan.returnCondition)}
                               </div>
                             )}
@@ -928,7 +928,7 @@ export function EquipmentsView({
                             <button
                               type="button"
                               onClick={() => openReturnModal(loan)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#1547A8] hover:bg-[#103888] rounded-md"
                             >
                               <ArrowDownLeft className="w-3.5 h-3.5" />
                               <span>{t('eq.returnBtn')}</span>
@@ -939,7 +939,7 @@ export function EquipmentsView({
                               type="button"
                               onClick={() => requestDeleteLoan(loan.id)}
                               title={t('common.delete')}
-                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md"
+                              className="p-1.5 text-[#5A6E8C] hover:text-[#C81425] hover:bg-[#FEF2F2] rounded-md"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -957,16 +957,16 @@ export function EquipmentsView({
 
       {/* MODAL 1: Add / Edit Equipment */}
       {showEqModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-lg">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-[#08225A]/55 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#D6E2F0] flex items-center justify-between">
+              <h3 className="font-display text-base font-semibold text-[#0B2559]">
                 {editingEq ? t('eq.modalEditTitle') : t('eq.modalAddTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowEqModal(false)}
-                className="p-1 text-slate-500 hover:text-slate-900"
+                className="p-1 text-[#5A6E8C] hover:text-[#0B2559]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -974,14 +974,14 @@ export function EquipmentsView({
 
             <form onSubmit={handleSaveEquipment} className="p-6 space-y-4">
               {eqError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#C81425]">
                   {eqError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldCode')}
                   </label>
                   <input
@@ -991,11 +991,11 @@ export function EquipmentsView({
                     value={eqCode}
                     onChange={(e) => setEqCode(e.target.value)}
                     placeholder="EQ-DIAG-01"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldName')}
                   </label>
                   <input
@@ -1005,20 +1005,20 @@ export function EquipmentsView({
                     value={eqName}
                     onChange={(e) => setEqName(e.target.value)}
                     placeholder={t('eq.fieldNamePlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldCategory')}
                   </label>
                   <select
                     value={eqCategory}
                     onChange={(e) => setEqCategory(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   >
                     {Array.from(
                       new Set([...DEFAULT_EQUIPMENT_CATEGORIES, ...(eqCategory ? [eqCategory] : [])])
@@ -1030,7 +1030,7 @@ export function EquipmentsView({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldSerial')}
                   </label>
                   <input
@@ -1039,14 +1039,14 @@ export function EquipmentsView({
                     value={eqSerial}
                     onChange={(e) => setEqSerial(e.target.value)}
                     placeholder={t('eq.fieldSerialPlaceholder')}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldLocation')}
                   </label>
                   <input
@@ -1055,11 +1055,11 @@ export function EquipmentsView({
                     value={eqLocation}
                     onChange={(e) => setEqLocation(e.target.value)}
                     placeholder={t('eq.fieldLocationPlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldTotalQty')}
                   </label>
                   <input
@@ -1074,17 +1074,17 @@ export function EquipmentsView({
                     required
                     value={eqTotalQty}
                     onChange={(e) => setEqTotalQty(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4] tabular-nums"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldCondition')}
                   </label>
                   <select
                     value={eqCondition}
                     onChange={(e) => setEqCondition(e.target.value as EquipmentCondition)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   >
                     <option value="GOOD">{t('eq.condGood')}</option>
                     <option value="MAINTENANCE">{t('eq.condMaintenance')}</option>
@@ -1094,7 +1094,7 @@ export function EquipmentsView({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">
+                <label className="block text-xs font-medium text-[#1E3A6E]">
                   {t('eq.fieldNotes')}
                 </label>
                 <input
@@ -1103,7 +1103,7 @@ export function EquipmentsView({
                   value={eqNotes}
                   onChange={(e) => setEqNotes(e.target.value)}
                   placeholder={t('eq.fieldNotesPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
               </div>
 
@@ -1111,14 +1111,14 @@ export function EquipmentsView({
                 <button
                   type="button"
                   onClick={() => setShowEqModal(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={savingEq}
-                  className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
+                  className="px-5 py-2 text-sm font-semibold text-white bg-[#E11D2E] hover:bg-[#C81425] disabled:opacity-60 rounded-lg"
                 >
                   {savingEq ? t('common.saving') : t('common.save')}
                 </button>
@@ -1130,19 +1130,19 @@ export function EquipmentsView({
 
       {/* MODAL 2: Checkout Equipment to Technician */}
       {showCheckoutModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-lg">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-[#08225A]/55 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#D6E2F0] flex items-center justify-between">
               <div>
-                <h3 className="font-display text-base font-semibold text-slate-900">
+                <h3 className="font-display text-base font-semibold text-[#0B2559]">
                   {t('eq.checkoutModalTitle')}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">{t('eq.checkoutModalSub')}</p>
+                <p className="text-xs text-[#5A6E8C] mt-0.5">{t('eq.checkoutModalSub')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCheckoutModal(false)}
-                className="p-1 text-slate-500 hover:text-slate-900"
+                className="p-1 text-[#5A6E8C] hover:text-[#0B2559]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1150,13 +1150,13 @@ export function EquipmentsView({
 
             <form onSubmit={handleSubmitCheckout} className="p-6 space-y-4">
               {checkoutError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#C81425]">
                   {checkoutError}
                 </div>
               )}
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">
+                <label className="block text-xs font-medium text-[#1E3A6E]">
                   {t('eq.fieldSelectEquipment')}
                 </label>
                 <select
@@ -1166,7 +1166,7 @@ export function EquipmentsView({
                     setCheckoutEqId(e.target.value);
                     setCheckoutQty(1);
                   }}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 >
                   {availableEquipments.map((eq) => (
                     <option key={eq.id} value={eq.id}>
@@ -1179,7 +1179,7 @@ export function EquipmentsView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldTechName')}
                   </label>
                   <select
@@ -1187,12 +1187,12 @@ export function EquipmentsView({
                     value={
                       manualTechMode
                         ? NEW_TECHNICIAN_VALUE
-                        : knownTechnicianNames.includes(checkoutTechName)
-                          ? checkoutTechName
-                          : ''
+                        : knownTechnicianNames.find(
+                            (n) => n.toLowerCase() === checkoutTechName.trim().toLowerCase()
+                          ) ?? ''
                     }
                     onChange={(e) => handleCheckoutTechSelect(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   >
                     <option value="">{t('techInv.selectTechOpt')}</option>
                     {knownTechnicianNames.map((name) => (
@@ -1210,12 +1210,12 @@ export function EquipmentsView({
                       value={checkoutTechName}
                       onChange={(e) => handleCheckoutTechChange(e.target.value)}
                       placeholder={t('quick.techPlaceholder')}
-                      className="w-full mt-1.5 px-3 py-2 text-sm bg-white border border-blue-500 rounded-lg focus:outline-none focus:border-blue-600"
+                      className="w-full mt-1.5 px-3 py-2 text-sm bg-white border border-[#1B57C4] rounded-lg text-[#0B2559] focus:outline-none focus:border-[#1547A8]"
                     />
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldTechCode')}
                   </label>
                   <input
@@ -1224,14 +1224,14 @@ export function EquipmentsView({
                     value={checkoutTechCode}
                     onChange={(e) => setCheckoutTechCode(e.target.value)}
                     placeholder="TECH-01"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldTask')}
                   </label>
                   <input
@@ -1240,11 +1240,11 @@ export function EquipmentsView({
                     value={checkoutTask}
                     onChange={(e) => setCheckoutTask(e.target.value)}
                     placeholder={t('eq.fieldTaskPlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldQtyToLoan')}
                   </label>
                   <input
@@ -1255,14 +1255,14 @@ export function EquipmentsView({
                     required
                     value={checkoutQty}
                     onChange={(e) => setCheckoutQty(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 tabular-nums"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4] tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldCheckoutDate')}
                   </label>
                   <input
@@ -1270,11 +1270,11 @@ export function EquipmentsView({
                     required
                     value={checkoutDate}
                     onChange={(e) => setCheckoutDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldNotes')}
                   </label>
                   <input
@@ -1283,7 +1283,7 @@ export function EquipmentsView({
                     value={checkoutNotes}
                     onChange={(e) => setCheckoutNotes(e.target.value)}
                     placeholder={t('eq.fieldNotesPlaceholder')}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
               </div>
@@ -1292,14 +1292,14 @@ export function EquipmentsView({
                 <button
                   type="button"
                   onClick={() => setShowCheckoutModal(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingCheckout}
-                  className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
+                  className="px-5 py-2 text-sm font-semibold text-white bg-[#1547A8] hover:bg-[#103888] disabled:opacity-60 rounded-lg"
                 >
                   {submittingCheckout ? t('common.saving') : t('eq.checkoutSubmitBtn')}
                 </button>
@@ -1311,23 +1311,23 @@ export function EquipmentsView({
 
       {/* MODAL 3: Return Equipment to Stock */}
       {returningLoan && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden shadow-lg">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-[#08225A]/55 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#D6E2F0] flex items-center justify-between">
+              <h3 className="font-display text-base font-semibold text-[#0B2559]">
                 {t('eq.returnModalTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setReturningLoan(null)}
-                className="p-1 text-slate-500 hover:text-slate-900"
+                className="p-1 text-[#5A6E8C] hover:text-[#0B2559]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitReturn} className="p-6 space-y-4">
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#475B7A] leading-relaxed">
                 {t('eq.returnModalSub', {
                   name: `${returningLoan.equipmentName} (${returningLoan.equipmentCode})`,
                   qty: formatQty(returningLoan.quantity, lang),
@@ -1336,14 +1336,14 @@ export function EquipmentsView({
               </p>
 
               {returnError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#C81425]">
                   {returnError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldReturnDate')}
                   </label>
                   <input
@@ -1351,17 +1351,17 @@ export function EquipmentsView({
                     required
                     value={returnDate}
                     onChange={(e) => setReturnDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-900">
+                  <label className="block text-xs font-medium text-[#1E3A6E]">
                     {t('eq.fieldReturnCondition')}
                   </label>
                   <select
                     value={returnCondition}
                     onChange={(e) => setReturnCondition(e.target.value as EquipmentCondition)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   >
                     <option value="GOOD">{t('eq.condGood')}</option>
                     <option value="MAINTENANCE">{t('eq.condMaintenance')}</option>
@@ -1371,7 +1371,7 @@ export function EquipmentsView({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-900">
+                <label className="block text-xs font-medium text-[#1E3A6E]">
                   {t('eq.fieldNotes')}
                 </label>
                 <input
@@ -1380,7 +1380,7 @@ export function EquipmentsView({
                   value={returnNotes}
                   onChange={(e) => setReturnNotes(e.target.value)}
                   placeholder={t('eq.fieldReturnNotesPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] placeholder:text-[#7A8EA8] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                 />
               </div>
 
@@ -1388,14 +1388,14 @@ export function EquipmentsView({
                 <button
                   type="button"
                   onClick={() => setReturningLoan(null)}
-                  className="px-4 py-2 text-sm font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-[#0B2559] bg-white border border-[#CBD8EA] hover:bg-[#F1F5FB] rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingReturn}
-                  className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-lg"
+                  className="px-5 py-2 text-sm font-semibold text-white bg-[#1547A8] hover:bg-[#103888] disabled:opacity-60 rounded-lg"
                 >
                   {submittingReturn ? t('common.saving') : t('eq.returnSubmitBtn')}
                 </button>

@@ -60,7 +60,16 @@ export function setApiSessionToken(token: string | null): void {
 
 function enqueueWorkspaceMutation<T>(workspaceId: string, task: () => Promise<T>): Promise<T> {
   const prev = mutationQueueByWorkspace.get(workspaceId) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(task);
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      activeWriteCount += 1;
+      try {
+        return await task();
+      } finally {
+        activeWriteCount = Math.max(0, activeWriteCount - 1);
+      }
+    });
   const tail = next.finally(() => {
     if (mutationQueueByWorkspace.get(workspaceId) === tail) {
       mutationQueueByWorkspace.delete(workspaceId);
@@ -235,33 +244,246 @@ function reviveRecordTimestamps<T extends Record<string, unknown>>(item: T): T {
   return copy as T;
 }
 
+function safeStr(val: unknown, fallback = ''): string {
+  return typeof val === 'string' ? val : fallback;
+}
+
+function safeNum(val: unknown, fallback = 0): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function reviveStore(raw: WorkspaceStoreData): WorkspaceStoreData {
+  const wsRaw = (raw.workspace && typeof raw.workspace === 'object' ? raw.workspace : {}) as unknown as Record<string, unknown>;
+  const revivedWs = reviveRecordTimestamps(wsRaw) as unknown as Workspace;
+  const wsId = safeStr(revivedWs.workspaceId || revivedWs.id, 'ws_default');
+  const workspace: Workspace = {
+    ...revivedWs,
+    id: safeStr(revivedWs.id, wsId),
+    workspaceId: wsId,
+    accountLabel: safeStr(revivedWs.accountLabel, 'RAJA'),
+    ownerUid: safeStr(revivedWs.ownerUid, 'local_user'),
+    vaultProofHash: safeStr(revivedWs.vaultProofHash, ''),
+    currency:
+      revivedWs.currency === 'EUR' || revivedWs.currency === 'USD' ? revivedWs.currency : 'MAD',
+    companyName: safeStr(revivedWs.companyName, 'TOYOTA DU MAROC AGADIR'),
+  };
+
+  const products: Product[] = (Array.isArray(raw.products) ? raw.products : [])
+    .filter((p): p is Product => Boolean(p && typeof p === 'object'))
+    .map((p) => {
+      const r = reviveRecordTimestamps(p as unknown as Record<string, unknown>) as unknown as Product;
+      const unitsPerPack = Math.min(100000, Math.max(1, Math.round(safeNum(r.unitsPerPack, 1))));
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('prod')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        sku: safeStr(r.sku, 'REF'),
+        name: safeStr(r.name, 'Article'),
+        category: safeStr(r.category, 'Autre'),
+        unit: safeStr(r.unit, 'Pièce'),
+        unitsPerPack,
+        packUnit: unitsPerPack > 1 ? safeStr(r.packUnit, 'Boîte') : safeStr(r.packUnit, ''),
+        currentStock: Math.max(0, safeNum(r.currentStock, 0)),
+        minThreshold: Math.max(0, safeNum(r.minThreshold, 0)),
+        purchasePrice: Math.max(0, safeNum(r.purchasePrice, 0)),
+        sellingPrice: Math.max(0, safeNum(r.sellingPrice, 0)),
+        supplierName: safeStr(r.supplierName, ''),
+        location: safeStr(r.location, ''),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const movements: StockMovement[] = (Array.isArray(raw.movements) ? raw.movements : [])
+    .filter((m): m is StockMovement => Boolean(m && typeof m === 'object'))
+    .map((m) => {
+      const r = reviveRecordTimestamps(m as unknown as Record<string, unknown>) as unknown as StockMovement;
+      const movementDate = safeStr(r.movementDate, getTodayIso());
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('mov')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        productId: safeStr(r.productId, ''),
+        productName: safeStr(r.productName, 'Article'),
+        productSku: safeStr(r.productSku, 'REF'),
+        productUnit: safeStr(r.productUnit, 'Pièce'),
+        type: r.type === 'OUT' ? 'OUT' : 'IN',
+        source: r.source || (r.type === 'OUT' ? 'QUICK_EXIT' : 'QUICK_ENTRY'),
+        quantity: Math.max(0, safeNum(r.quantity, 0)),
+        stockBefore: Math.max(0, safeNum(r.stockBefore, 0)),
+        stockAfter: Math.max(0, safeNum(r.stockAfter, 0)),
+        unitPrice: Math.max(0, safeNum(r.unitPrice, 0)),
+        totalAmount: Math.max(0, safeNum(r.totalAmount, 0)),
+        referenceId: safeStr(r.referenceId, ''),
+        referenceLabel: safeStr(r.referenceLabel, ''),
+        actorName: safeStr(r.actorName, ''),
+        notes: safeStr(r.notes, ''),
+        movementDate,
+        monthKey: safeStr(r.monthKey, getMonthKey(movementDate)),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const normalizeItems = (items: unknown): InvoiceLineItem[] =>
+    (Array.isArray(items) ? items : [])
+      .filter((it): it is InvoiceLineItem => Boolean(it && typeof it === 'object'))
+      .map((it) => ({
+        productId: safeStr(it.productId, ''),
+        productName: safeStr(it.productName, 'Article'),
+        sku: safeStr(it.sku, 'REF'),
+        unit: safeStr(it.unit, 'Pièce'),
+        quantity: Math.max(0, safeNum(it.quantity, 0)),
+        unitPrice: Math.max(0, safeNum(it.unitPrice, 0)),
+        lineTotal: Math.max(0, safeNum(it.lineTotal, 0)),
+      }));
+
+  const supplierInvoices: SupplierInvoice[] = (Array.isArray(raw.supplierInvoices) ? raw.supplierInvoices : [])
+    .filter((i): i is SupplierInvoice => Boolean(i && typeof i === 'object'))
+    .map((i) => {
+      const r = reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as SupplierInvoice;
+      const invoiceDate = safeStr(r.invoiceDate, getTodayIso());
+      const items = normalizeItems(r.items);
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('finv')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        invoiceNumber: safeStr(r.invoiceNumber, 'FA'),
+        supplierName: safeStr(r.supplierName, ''),
+        ...(typeof r.technicianName === 'string' && r.technicianName.trim()
+          ? { technicianName: r.technicianName }
+          : {}),
+        invoiceDate,
+        monthKey: safeStr(r.monthKey, getMonthKey(invoiceDate)),
+        status: r.status === 'PAID' ? 'PAID' : 'VALIDATED',
+        itemsCount: items.length,
+        totalQuantity: Math.max(0, safeNum(r.totalQuantity, 0)),
+        totalAmount: Math.max(0, safeNum(r.totalAmount, 0)),
+        items,
+        notes: safeStr(r.notes, ''),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const technicianInvoices: TechnicianInvoice[] = (Array.isArray(raw.technicianInvoices) ? raw.technicianInvoices : [])
+    .filter((i): i is TechnicianInvoice => Boolean(i && typeof i === 'object'))
+    .map((i) => {
+      const r = reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as TechnicianInvoice;
+      const invoiceDate = safeStr(r.invoiceDate, getTodayIso());
+      const items = normalizeItems(r.items);
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('tinv')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        invoiceNumber: safeStr(r.invoiceNumber, 'FT'),
+        technicianName: safeStr(r.technicianName, ''),
+        technicianCode: safeStr(r.technicianCode, ''),
+        srCode: safeStr(r.srCode, ''),
+        siteOrProject: safeStr(r.siteOrProject, ''),
+        invoiceDate,
+        monthKey: safeStr(r.monthKey, getMonthKey(invoiceDate)),
+        status: r.status === 'PAID' ? 'PAID' : 'BILLED',
+        itemsCount: items.length,
+        totalQuantity: Math.max(0, safeNum(r.totalQuantity, 0)),
+        totalAmount: Math.max(0, safeNum(r.totalAmount, 0)),
+        items,
+        notes: safeStr(r.notes, ''),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const technicians: Technician[] = (Array.isArray(raw.technicians) ? raw.technicians : [])
+    .filter((t): t is Technician => Boolean(t && typeof t === 'object'))
+    .map((t) => {
+      const r = reviveRecordTimestamps(t as unknown as Record<string, unknown>) as unknown as Technician;
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('tech')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        name: safeStr(r.name, ''),
+        code: safeStr(r.code, ''),
+        specialty: safeStr(r.specialty, ''),
+        active: r.active !== false,
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const suppliers: Supplier[] = (Array.isArray(raw.suppliers) ? raw.suppliers : [])
+    .filter((s): s is Supplier => Boolean(s && typeof s === 'object'))
+    .map((s) => {
+      const r = reviveRecordTimestamps(s as unknown as Record<string, unknown>) as unknown as Supplier;
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('sup')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        name: safeStr(r.name, ''),
+        category: safeStr(r.category, 'Autre'),
+        city: safeStr(r.city, ''),
+        active: r.active !== false,
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const equipments: Equipment[] = (Array.isArray(raw.equipments) ? raw.equipments : [])
+    .filter((e): e is Equipment => Boolean(e && typeof e === 'object'))
+    .map((e) => {
+      const r = reviveRecordTimestamps(e as unknown as Record<string, unknown>) as unknown as Equipment;
+      const totalQuantity = Math.max(1, Math.round(safeNum(r.totalQuantity, 1)));
+      const availableQuantity = Math.min(totalQuantity, Math.max(0, Math.round(safeNum(r.availableQuantity, totalQuantity))));
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('eq')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        code: safeStr(r.code, 'EQ'),
+        name: safeStr(r.name, 'Équipement'),
+        category: safeStr(r.category, 'Autre'),
+        serialNumber: safeStr(r.serialNumber, ''),
+        location: safeStr(r.location, ''),
+        condition: r.condition === 'DAMAGED' || r.condition === 'MAINTENANCE' ? r.condition : 'GOOD',
+        totalQuantity,
+        availableQuantity,
+        notes: safeStr(r.notes, ''),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
+  const equipmentLoans: EquipmentLoan[] = (Array.isArray(raw.equipmentLoans) ? raw.equipmentLoans : [])
+    .filter((l): l is EquipmentLoan => Boolean(l && typeof l === 'object'))
+    .map((l) => {
+      const r = reviveRecordTimestamps(l as unknown as Record<string, unknown>) as unknown as EquipmentLoan;
+      return {
+        ...r,
+        id: safeStr(r.id, makeDocId('loan')),
+        workspaceId: safeStr(r.workspaceId, wsId),
+        equipmentId: safeStr(r.equipmentId, ''),
+        equipmentCode: safeStr(r.equipmentCode, 'EQ'),
+        equipmentName: safeStr(r.equipmentName, 'Équipement'),
+        technicianName: safeStr(r.technicianName, ''),
+        technicianCode: safeStr(r.technicianCode, ''),
+        quantity: Math.max(1, Math.round(safeNum(r.quantity, 1))),
+        taskOrVehicle: safeStr(r.taskOrVehicle, ''),
+        status: r.status === 'RETURNED' ? 'RETURNED' : 'OUT',
+        checkoutDate: safeStr(r.checkoutDate, getTodayIso()),
+        checkoutCondition: r.checkoutCondition === 'DAMAGED' || r.checkoutCondition === 'MAINTENANCE' ? r.checkoutCondition : 'GOOD',
+        returnDate: safeStr(r.returnDate, ''),
+        returnCondition:
+          r.returnCondition === 'GOOD' || r.returnCondition === 'DAMAGED' || r.returnCondition === 'MAINTENANCE'
+            ? r.returnCondition
+            : '',
+        notes: safeStr(r.notes, ''),
+        createdBy: safeStr(r.createdBy, ''),
+      };
+    });
+
   return {
-    workspace: reviveRecordTimestamps(raw.workspace as unknown as Record<string, unknown>) as unknown as Workspace,
-    products: (Array.isArray(raw.products) ? raw.products : []).map(
-      (p) => reviveRecordTimestamps(p as unknown as Record<string, unknown>) as unknown as Product
-    ),
-    movements: (Array.isArray(raw.movements) ? raw.movements : []).map(
-      (m) => reviveRecordTimestamps(m as unknown as Record<string, unknown>) as unknown as StockMovement
-    ),
-    supplierInvoices: (Array.isArray(raw.supplierInvoices) ? raw.supplierInvoices : []).map(
-      (i) => reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as SupplierInvoice
-    ),
-    technicianInvoices: (Array.isArray(raw.technicianInvoices) ? raw.technicianInvoices : []).map(
-      (i) => reviveRecordTimestamps(i as unknown as Record<string, unknown>) as unknown as TechnicianInvoice
-    ),
-    technicians: (Array.isArray(raw.technicians) ? raw.technicians : []).map(
-      (t) => reviveRecordTimestamps(t as unknown as Record<string, unknown>) as unknown as Technician
-    ),
-    suppliers: (Array.isArray(raw.suppliers) ? raw.suppliers : []).map(
-      (s) => reviveRecordTimestamps(s as unknown as Record<string, unknown>) as unknown as Supplier
-    ),
-    equipments: (Array.isArray(raw.equipments) ? raw.equipments : []).map(
-      (e) => reviveRecordTimestamps(e as unknown as Record<string, unknown>) as unknown as Equipment
-    ),
-    equipmentLoans: (Array.isArray(raw.equipmentLoans) ? raw.equipmentLoans : []).map(
-      (l) => reviveRecordTimestamps(l as unknown as Record<string, unknown>) as unknown as EquipmentLoan
-    ),
+    workspace,
+    products,
+    movements,
+    supplierInvoices,
+    technicianInvoices,
+    technicians,
+    suppliers,
+    equipments,
+    equipmentLoans,
   };
 }
 
@@ -751,13 +973,52 @@ export async function createProduct(
 export async function updateProduct(
   workspaceId: string,
   productId: string,
-  input: ProductInput
+  input: ProductInput,
+  uid = ''
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const existing = store.products.find((p) => p.id === productId);
+  if (!existing) return;
+
   const unitsPerPack = Math.min(100000, Math.max(1, Math.round(cleanNum(input.unitsPerPack ?? 1, 1))));
   const packUnit = unitsPerPack > 1 ? cleanStr(input.packUnit || 'Boîte', FIELD_LIMITS.unit) : '';
   const nowTs = makeTimestamp();
+  const nextSku = cleanStr(input.sku, FIELD_LIMITS.sku) || existing.sku || `REF-${Date.now().toString().slice(-5)}`;
+  const nextName = cleanStr(input.name, FIELD_LIMITS.productName) || existing.name || 'Article';
+  const nextUnit = cleanStr(input.unit, FIELD_LIMITS.unit) || 'Pièce';
+  const nextStock = cleanNum(input.currentStock, 0);
+  const nextPurchasePrice = cleanPrice(input.purchasePrice, 0);
+  const delta = Math.round((nextStock - existing.currentStock) * 100) / 100;
+
+  const nextMovements = [...store.movements];
+  if (delta !== 0 && nextUnit === existing.unit) {
+    const today = getTodayIso();
+    const absQty = cleanNum(Math.abs(delta), 0);
+    nextMovements.push({
+      id: makeDocId('mov'),
+      workspaceId,
+      productId: existing.id,
+      productName: nextName,
+      productSku: nextSku,
+      productUnit: nextUnit,
+      type: delta > 0 ? 'IN' : 'OUT',
+      source: 'INVENTORY_ADJUSTMENT',
+      quantity: absQty,
+      stockBefore: cleanNum(existing.currentStock, 0),
+      stockAfter: nextStock,
+      unitPrice: nextPurchasePrice,
+      totalAmount: cleanNum(absQty * nextPurchasePrice, 0),
+      referenceId: '',
+      referenceLabel: 'Ajustement inventaire',
+      actorName: 'Inventaire',
+      notes: 'Correction manuelle du stock sur la fiche article',
+      movementDate: today,
+      monthKey: getMonthKey(today),
+      createdBy: uid || existing.createdBy || '',
+      createdAt: nowTs,
+    });
+  }
 
   await writeStore(workspaceId, {
     ...store,
@@ -765,15 +1026,15 @@ export async function updateProduct(
       p.id === productId
         ? {
             ...p,
-            sku: cleanStr(input.sku, FIELD_LIMITS.sku) || p.sku || `REF-${Date.now().toString().slice(-5)}`,
-            name: cleanStr(input.name, FIELD_LIMITS.productName) || p.name || 'Article',
+            sku: nextSku,
+            name: nextName,
             category: cleanStr(input.category, FIELD_LIMITS.category) || 'Autre',
-            unit: cleanStr(input.unit, FIELD_LIMITS.unit) || 'Pièce',
+            unit: nextUnit,
             unitsPerPack,
             packUnit,
-            currentStock: cleanNum(input.currentStock, 0),
+            currentStock: nextStock,
             minThreshold: cleanNum(input.minThreshold, 0),
-            purchasePrice: cleanPrice(input.purchasePrice, 0),
+            purchasePrice: nextPurchasePrice,
             sellingPrice: cleanPrice(input.sellingPrice, 0),
             supplierName: cleanStr(input.supplierName, FIELD_LIMITS.supplierName),
             location: cleanStr(input.location, FIELD_LIMITS.location),
@@ -781,6 +1042,7 @@ export async function updateProduct(
           }
         : p
     ),
+    movements: nextMovements,
   });
   });
 }
@@ -997,9 +1259,18 @@ export async function createSupplierInvoice(
         created.latestPrice = price;
       } else {
         const productId = makeDocId('prod');
-        const generatedSku =
+        const usedSkus = new Set([
+          ...store.products.map((p) => p.sku.toLowerCase()),
+          ...Array.from(newProductsByNameKey.values()).map((p) => p.sku.toLowerCase()),
+        ]);
+        let generatedSku =
           cleanStr(line.sku || '', FIELD_LIMITS.sku) ||
           `ART-${Date.now().toString().slice(-4)}${idx + 1}`;
+        let suffix = 1;
+        while (usedSkus.has(generatedSku.toLowerCase())) {
+          generatedSku = `ART-${Date.now().toString().slice(-4)}${idx + 1}-${suffix}`;
+          suffix += 1;
+        }
         const packSize = Math.min(100000, Math.max(1, Math.round(cleanNum(line.unitsPerPack ?? 1, 1))));
         created = {
           productId,
@@ -1162,8 +1433,10 @@ export async function updateSupplierInvoice(
   }
 
   const store = getOrCreateStore(workspaceId);
+  const liveInvoice =
+    store.supplierInvoices.find((inv) => inv.id === existingInvoice.id) ?? existingInvoice;
   const invoiceNumber =
-    cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || existingInvoice.invoiceNumber;
+    cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || liveInvoice.invoiceNumber;
   const supplierName = cleanStr(input.supplierName, FIELD_LIMITS.supplierName);
   if (!supplierName) {
     throw new Error('Le nom du fournisseur est obligatoire.');
@@ -1171,11 +1444,11 @@ export async function updateSupplierInvoice(
   const technicianName = cleanStr(input.technicianName || '', FIELD_LIMITS.technicianName);
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)
     ? input.invoiceDate
-    : existingInvoice.invoiceDate;
+    : liveInvoice.invoiceDate;
   const monthKey = getMonthKey(dateStr);
 
   const oldQtyByProduct = new Map<string, number>();
-  for (const oldItem of existingInvoice.items) {
+  for (const oldItem of liveInvoice.items) {
     oldQtyByProduct.set(
       oldItem.productId,
       cleanNum((oldQtyByProduct.get(oldItem.productId) ?? 0) + oldItem.quantity, 0)
@@ -1255,9 +1528,18 @@ export async function updateSupplierInvoice(
         created.latestPrice = price;
       } else {
         const productId = makeDocId('prod');
-        const generatedSku =
+        const usedSkus = new Set([
+          ...store.products.map((p) => p.sku.toLowerCase()),
+          ...Array.from(newProductsByNameKey.values()).map((p) => p.sku.toLowerCase()),
+        ]);
+        let generatedSku =
           cleanStr(line.sku || '', FIELD_LIMITS.sku) ||
           `ART-${Date.now().toString().slice(-4)}${idx + 1}`;
+        let suffix = 1;
+        while (usedSkus.has(generatedSku.toLowerCase())) {
+          generatedSku = `ART-${Date.now().toString().slice(-4)}${idx + 1}-${suffix}`;
+          suffix += 1;
+        }
         const packSize = Math.min(100000, Math.max(1, Math.round(cleanNum(line.unitsPerPack ?? 1, 1))));
         created = {
           productId,
@@ -1374,12 +1656,12 @@ export async function updateSupplierInvoice(
     products: nextProducts,
     movements: [...keptMovements, ...freshMovements],
     supplierInvoices: store.supplierInvoices.map((inv) =>
-      inv.id === existingInvoice.id
+      inv.id === liveInvoice.id
         ? {
             ...inv,
             invoiceNumber,
             supplierName,
-            technicianName,
+            ...(technicianName ? { technicianName } : { technicianName: undefined }),
             invoiceDate: dateStr,
             monthKey,
             status: input.status,
@@ -1404,9 +1686,12 @@ export async function deleteSupplierInvoice(
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const liveInvoice = store.supplierInvoices.find((inv) => inv.id === invoice.id);
+  if (!liveInvoice) return;
+
   const qtyToDeduct = new Map<string, number>();
 
-  for (const item of invoice.items) {
+  for (const item of liveInvoice.items) {
     qtyToDeduct.set(
       item.productId,
       cleanNum((qtyToDeduct.get(item.productId) ?? 0) + item.quantity, 0)
@@ -1428,9 +1713,9 @@ export async function deleteSupplierInvoice(
       };
     }),
     movements: store.movements.filter(
-      (m) => !removeSet.has(m.id) && m.referenceId !== invoice.id
+      (m) => !removeSet.has(m.id) && m.referenceId !== liveInvoice.id
     ),
-    supplierInvoices: store.supplierInvoices.filter((inv) => inv.id !== invoice.id),
+    supplierInvoices: store.supplierInvoices.filter((inv) => inv.id !== liveInvoice.id),
   });
   });
 }
@@ -1631,8 +1916,10 @@ export async function updateTechnicianInvoice(
   }
 
   const store = getOrCreateStore(workspaceId);
+  const liveInvoice =
+    store.technicianInvoices.find((inv) => inv.id === existingInvoice.id) ?? existingInvoice;
   const invoiceNumber =
-    cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || existingInvoice.invoiceNumber;
+    cleanStr(input.invoiceNumber, FIELD_LIMITS.invoiceNumber) || liveInvoice.invoiceNumber;
   const technicianName = cleanStr(input.technicianName, FIELD_LIMITS.technicianName);
   if (!technicianName) {
     throw new Error('Le nom du technicien est obligatoire.');
@@ -1642,11 +1929,11 @@ export async function updateTechnicianInvoice(
   const siteOrProject = cleanStr(input.siteOrProject, FIELD_LIMITS.siteOrProject);
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)
     ? input.invoiceDate
-    : existingInvoice.invoiceDate;
+    : liveInvoice.invoiceDate;
   const monthKey = getMonthKey(dateStr);
 
   const oldQtyByProduct = new Map<string, number>();
-  for (const oldItem of existingInvoice.items) {
+  for (const oldItem of liveInvoice.items) {
     oldQtyByProduct.set(
       oldItem.productId,
       cleanNum((oldQtyByProduct.get(oldItem.productId) ?? 0) + oldItem.quantity, 0)
@@ -1795,9 +2082,12 @@ export async function deleteTechnicianInvoice(
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const liveInvoice = store.technicianInvoices.find((inv) => inv.id === invoice.id);
+  if (!liveInvoice) return;
+
   const qtyToRestore = new Map<string, number>();
 
-  for (const item of invoice.items) {
+  for (const item of liveInvoice.items) {
     qtyToRestore.set(
       item.productId,
       cleanNum((qtyToRestore.get(item.productId) ?? 0) + item.quantity, 0)
@@ -1819,9 +2109,9 @@ export async function deleteTechnicianInvoice(
       };
     }),
     movements: store.movements.filter(
-      (m) => !removeSet.has(m.id) && m.referenceId !== invoice.id
+      (m) => !removeSet.has(m.id) && m.referenceId !== liveInvoice.id
     ),
-    technicianInvoices: store.technicianInvoices.filter((inv) => inv.id !== invoice.id),
+    technicianInvoices: store.technicianInvoices.filter((inv) => inv.id !== liveInvoice.id),
   });
   });
 }
@@ -2045,6 +2335,12 @@ export async function deleteEquipment(
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const hasActiveLoan = store.equipmentLoans.some(
+    (l) => l.equipmentId === equipmentId && l.status === 'OUT'
+  );
+  if (hasActiveLoan) {
+    throw new Error('Impossible de supprimer cet équipement tant qu’un prêt est encore en cours.');
+  }
   await writeStore(workspaceId, {
     ...store,
     equipments: store.equipments.filter((e) => e.id !== equipmentId),
@@ -2126,6 +2422,9 @@ export async function returnEquipmentLoan(
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const liveLoan = store.equipmentLoans.find((l) => l.id === loan.id);
+  if (!liveLoan || liveLoan.status === 'RETURNED') return;
+
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(input.returnDate)
     ? input.returnDate
     : getTodayIso();
@@ -2133,18 +2432,18 @@ export async function returnEquipmentLoan(
 
   const liveEq = equipment
     ? store.equipments.find((e) => e.id === equipment.id) ?? equipment
-    : store.equipments.find((e) => e.id === loan.equipmentId);
+    : store.equipments.find((e) => e.id === liveLoan.equipmentId);
 
   await writeStore(workspaceId, {
     ...store,
     equipmentLoans: store.equipmentLoans.map((l) =>
-      l.id === loan.id
+      l.id === liveLoan.id
         ? {
             ...l,
             status: 'RETURNED',
             returnDate: dateStr,
             returnCondition: input.returnCondition,
-            notes: cleanStr(input.notes || loan.notes, FIELD_LIMITS.notes),
+            notes: cleanStr(input.notes || liveLoan.notes, FIELD_LIMITS.notes),
             updatedAt: nowTs,
           }
         : l
@@ -2154,7 +2453,7 @@ export async function returnEquipmentLoan(
           e.id === liveEq.id
             ? {
                 ...e,
-                availableQuantity: Math.min(liveEq.totalQuantity, liveEq.availableQuantity + loan.quantity),
+                availableQuantity: Math.min(liveEq.totalQuantity, liveEq.availableQuantity + liveLoan.quantity),
                 condition: input.returnCondition,
                 updatedAt: nowTs,
               }
@@ -2171,8 +2470,26 @@ export async function deleteEquipmentLoan(
 ): Promise<void> {
   return enqueueWorkspaceMutation(workspaceId, async () => {
   const store = getOrCreateStore(workspaceId);
+  const targetLoan = store.equipmentLoans.find((l) => l.id === loanId);
+  if (!targetLoan) return;
+
+  const nowTs = makeTimestamp();
+  const nextEquipments =
+    targetLoan.status === 'OUT'
+      ? store.equipments.map((e) =>
+          e.id === targetLoan.equipmentId
+            ? {
+                ...e,
+                availableQuantity: Math.min(e.totalQuantity, e.availableQuantity + targetLoan.quantity),
+                updatedAt: nowTs,
+              }
+            : e
+        )
+      : store.equipments;
+
   await writeStore(workspaceId, {
     ...store,
+    equipments: nextEquipments,
     equipmentLoans: store.equipmentLoans.filter((l) => l.id !== loanId),
   });
   });

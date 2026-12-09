@@ -117,20 +117,20 @@ export function ActionGuardProvider({
       {children}
 
       {pending && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/55 flex items-center justify-center p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="fixed inset-0 z-[60] bg-[#08225A]/55 flex items-center justify-center p-4 no-print">
+          <div className="bg-white border border-[#2B59B0]/40 rounded-xl w-full max-w-md overflow-hidden shadow-xl">
+            <div className="px-6 py-4 border-b border-[#D6E2F0] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                     pending.variant === 'delete'
-                      ? 'bg-red-50 text-red-700 border border-red-200'
-                      : 'bg-blue-50 text-blue-700 border border-blue-200'
+                      ? 'bg-red-50 text-[#C81425] border border-red-200'
+                      : 'bg-[#EBF2FC] text-[#1547A8] border border-[#BFDBFE]'
                   }`}
                 >
                   <Lock className="w-4 h-4" />
                 </div>
-                <h3 className="font-display text-base font-semibold text-slate-900 truncate">
+                <h3 className="font-display text-base font-semibold text-[#0B2559] truncate">
                   {pending.title ||
                     (pending.variant === 'delete' ? t('guard.titleDelete') : t('guard.titleEdit'))}
                 </h3>
@@ -139,14 +139,14 @@ export function ActionGuardProvider({
                 type="button"
                 onClick={closeModal}
                 disabled={checking}
-                className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-40"
+                className="p-1 text-[#6C809E] hover:text-[#0B2559] disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <p className="text-sm text-slate-600 leading-relaxed">{pending.description}</p>
+              <p className="text-sm text-[#475B7A] leading-relaxed">{pending.description}</p>
 
               {error && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
@@ -157,7 +157,7 @@ export function ActionGuardProvider({
               <div className="space-y-1.5">
                 <label
                   htmlFor="action-guard-password"
-                  className="block text-xs font-medium text-slate-700"
+                  className="block text-xs font-semibold text-[#1E3A6E]"
                 >
                   {t('guard.passwordLabel')}
                 </label>
@@ -171,13 +171,13 @@ export function ActionGuardProvider({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('guard.passwordPlaceholder')}
-                    className="w-full ps-3.5 pe-10 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="w-full ps-3.5 pe-10 py-2.5 text-sm font-mono bg-[#F1F5FB] border border-[#CBD8EA] rounded-lg text-[#0B2559] focus:bg-white focus:outline-none focus:border-[#1B57C4]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={t('login.togglePassword')}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6C809E] hover:text-[#0B2559]"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -189,7 +189,7 @@ export function ActionGuardProvider({
                   type="button"
                   onClick={closeModal}
                   disabled={checking}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-[#1E3A6E] bg-white border border-[#D6E2F0] hover:bg-[#F1F5FB] disabled:opacity-50 rounded-lg"
                 >
                   {t('common.cancel')}
                 </button>
@@ -198,8 +198,8 @@ export function ActionGuardProvider({
                   disabled={checking}
                   className={`px-4 py-2 text-sm font-semibold text-white rounded-lg disabled:opacity-60 ${
                     pending.variant === 'delete'
-                      ? 'bg-red-600 hover:bg-red-700'
-                      : 'bg-blue-600 hover:bg-blue-700'
+                      ? 'bg-[#E11D2E] hover:bg-[#C81425]'
+                      : 'bg-[#1547A8] hover:bg-[#103888]'
                   }`}
                 >
                   {checking
